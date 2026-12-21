@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react'
+import { CargoMesa, Foto, Segmentado } from './ui.jsx'
+import Gastos from './Gastos.jsx'
+import Votacoes from './Votacoes.jsx'
+import Materias from './Materias.jsx'
+import { ESTADOS, pct, presenca } from '../formato.js'
+
+export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
+  const [aba, setAba] = useState('gastos')
+  const caixa = useRef(null)
+
+  useEffect(() => {
+    const tecla = (e) => e.key === 'Escape' && onFechar()
+    document.addEventListener('keydown', tecla)
+    document.body.classList.add('modal-aberto')
+    caixa.current && caixa.current.focus()
+    return () => {
+      document.removeEventListener('keydown', tecla)
+      document.body.classList.remove('modal-aberto')
+    }
+  }, [onFechar])
+
+  const pres = presenca(s.vt)
+  const legs = s.leg && s.leg.length ? s.leg.map((l) => `${l}ª`).join(', ') : null
+
+  return (
+    <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={s.n} tabIndex={-1} ref={caixa}>
+        <button type="button" className="modal-fechar" onClick={onFechar} aria-label="Fechar">×</button>
+        <header className="detalhe-cab">
+          <Foto senador={s} tamanho={88} />
+          <div>
+            <h2>{s.n}</h2>
+            <CargoMesa senador={s} prefixo />
+            {s.nc && s.nc !== s.n && <div className="fraco">{s.nc}</div>}
+            <div className="detalhe-partido">
+              {[s.p, s.uf && `${ESTADOS[s.uf] || s.uf}`].filter(Boolean).join(' · ')}
+              {s.ex ? ' · em exercício' : ' · fora de exercício'}
+              {s.pa && s.pa !== 'Titular' ? ` · ${s.pa}` : ''}
+            </div>
+            {s.b && <div className="fraco">{s.b}</div>}
+            {legs && <div className="fraco">Legislaturas: {legs}</div>}
+            <div className="detalhe-links">
+              {s.pg && <a href={s.pg} target="_blank" rel="noreferrer">Página no Senado</a>}
+              {s.em && <a href={`mailto:${s.em}`}>{s.em}</a>}
+              {s.tel && <a href={`tel:+55${s.tel.replace(/\D/g, '')}`}>{s.tel}</a>}
+            </div>
+            {s.sc && <div className="aviso-linha">Nome encontrado só nos gastos da cota: não foi identificado na lista de senadores da API.</div>}
+          </div>
+        </header>
+
+        <Segmentado rotulo="Seção" valor={aba} onChange={setAba} opcoes={[
+          ['gastos', 'Gastos da cota'],
+          ['votacoes', `Votações${pres != null ? ` (${pct(pres)} de presença)` : ''}`],
+          ['materias', `Matérias${s.mt ? ` (${s.mt.total})` : ''}`],
+        ]} />
+
+        <div className="detalhe-corpo">
+          {aba === 'gastos' && <Gastos senador={s} indice={indice} anoInicial={anoInicial} />}
+          {aba === 'votacoes' && <Votacoes senador={s} />}
+          {aba === 'materias' && <Materias senador={s} />}
+        </div>
+      </div>
+    </div>
+  )
+}

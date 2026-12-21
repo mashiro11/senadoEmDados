@@ -1,0 +1,93 @@
+# Gera os dados do Senado e publica o site no GitHub Pages.
+#
+# - Todo dia às 04:41 (Brasília), a cada push na main/master e pelo botão "Run workflow".
+# - Os arquivos brutos baixados do Senado (.brutos, ~200 MB) ficam no cache do GitHub Actions
+#   entre as execuções: só o ano atual e o anterior (gastos e votações) e as matérias dos
+#   senadores em exercício são baixados de novo. A primeira execução baixa tudo (~10–20 min).
+# - Os dados NÃO vão para o git; só os arquivos do site (dist/) são publicados.
+# - Se a geração falhar, nada é publicado e o site continua com a versão anterior.
+#
+# Requisito (uma vez): Settings → Pages → Build and deployment → Source: "GitHub Actions".
+
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: '41 7 * * *' # 07:41 UTC = 04:41 em Brasília (fora do horário do posicionamento-parlamentares)
+  workflow_dispatch:
+    inputs:
+      atualizar_tudo:
+        description: 'Baixar de novo também os anos antigos e as matérias de ex-senadores'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-senado
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Restaurar os dados brutos da execução anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: .brutos
+          key: brutos-${{ github.run_id }}
+          restore-keys: brutos-
+
+      - name: Gerar os dados do Senado
+        run: |
+          node scripts/dados/gerar.mjs --saida public/dados --brutos .brutos \
+            ${{ inputs.atualizar_tudo && '--atualizar-tudo' || '' }}
+          du -sh .brutos public/dados
+
+      - name: Guardar os dados brutos para a próxima execução
+        if: always() && hashFiles('.brutos/senadores/atual.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .brutos
+          key: brutos-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build do site
+        run: |
+          npm run build
+          du -sh dist
+          if [ "$(du -sm dist | cut -f1)" -gt 950 ]; then
+            echo "::error::O site passou de 950 MB (limite do GitHub Pages: 1 GB)."; exit 1
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: publicar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4

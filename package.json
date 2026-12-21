@@ -1,0 +1,26 @@
+{
+  "name": "senado-em-dados",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gastos da cota parlamentar, votações e matérias dos senadores, a partir dos dados abertos do Senado Federal.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dados": "node scripts/dados/gerar.mjs --saida public/dados",
+    "dados:teste": "node scripts/dados/gerar.mjs --saida public/dados --max 10 --anos 2025,2026",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.0",
+    "vite": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

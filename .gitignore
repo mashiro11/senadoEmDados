@@ -1,0 +1,10 @@
+node_modules/
+dist/
+# dados gerados (publicados pelo GitHub Actions, não vão para o git)
+/public/dados/
+# cache dos arquivos baixados do Senado (~200 MB)
+/.brutos/
+.DS_Store
+*.log
+.env
+.env.*

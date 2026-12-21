@@ -1,0 +1,13 @@
+# Não enviar para o build do Docker
+node_modules
+dist
+.git
+.gitignore
+npm-debug.log*
+Dockerfile
+docker-compose.yml
+_to_delete
+
+# Dados gerados e cache dos downloads (centenas de MB): são montados como volumes, não copiados
+public/dados
+.brutos

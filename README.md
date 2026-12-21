@@ -1,0 +1,168 @@
+# Senado em Dados
+
+Gastos da cota parlamentar (CEAPS), votações nominais e matérias dos senadores, a partir dos
+[dados abertos do Senado Federal](https://www12.senado.leg.br/dados-abertos). Projeto irmão do
+[posicionamento-parlamentares](https://github.com/mashiro11/posicionamento-parlamentares) (Câmara dos Deputados),
+com a mesma infraestrutura: site estático no GitHub Pages e dados pré-gerados pelo GitHub Actions,
+sem servidor nem banco de dados.
+
+## O que o site mostra
+
+- **Mesa Diretora**: composição atual (titulares e suplentes) com o cargo de cada um, destacado também
+  nos cartões, no ranking de gastos e na tela do senador.
+- **Resumo do ano**: total da cota, divisão por categoria, maiores gastos, gasto da Mesa e a série desde 2008.
+- **Lista de senadores** (em exercício ou todos com gastos no ano), agrupada por estado ou partido,
+  com pesquisa e ordenação por gasto total, por categoria, presença nas votações ou projetos apresentados.
+- **Tela do senador** (link direto: `#senador/<código>`):
+  - *Gastos*: total por ano, por categoria, por mês, principais fornecedores e cada despesa (com filtro);
+  - *Votações*: todos os votos nominais no Plenário desde 2007, por ano, com link para a matéria;
+  - *Matérias*: projetos, PECs e requerimentos de autoria (primeiro autor ou coautoria), com situação.
+
+## Fontes
+
+| Dado | Origem | Atualização no Senado |
+|---|---|---|
+| Gastos da cota (CEAPS) | `https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_<ano>.csv` (2008 em diante) | diária |
+| Senadores | API legislativa: `/senador/lista/atual` e `/senador/lista/legislatura/53/<atual>?exercicio=S` | diária |
+| Mesa Diretora | API legislativa: `/composicao/mesaSF` | diária |
+| Votações nominais e votos | API legislativa: `/votacao?dataInicio=&dataFim=` (2007 em diante) | diária |
+| Matérias | API legislativa: `/processo?codigoParlamentarAutor=<código>` | diária |
+
+API legislativa: <https://legis.senado.leg.br/dadosabertos> ([documentação](https://legis.senado.leg.br/dadosabertos/api-docs/swagger-ui/index.html)).
+
+O CSV da cota identifica o senador só pelo nome parlamentar em maiúsculas (`EDUARDO GIRÃO`). O gerador
+casa esse nome com o código da API (sem acentos, pelo nome parlamentar ou completo, e pela legislatura
+quando há homônimos). Nomes que não forem encontrados aparecem no site com o aviso
+"nome encontrado só nos gastos da cota" e são listados em `meta.json` → `problemas`.
+
+## Desenvolvimento
+
+Requer Node.js 22.12 ou mais recente.
+
+```bash
+npm install
+npm run dev           # http://localhost:5173 — funciona sem gerar nada (consulta a API do Senado ao vivo)
+npm test              # testes do gerador com amostras reais (scripts/dados/fixtures)
+```
+
+### De onde o site lê os dados
+
+1. **Arquivos gerados** (`public/dados`, publicados no GitHub Pages): tudo pronto, carregamento instantâneo.
+2. **API do Senado ao vivo**, quando esses arquivos não existem (como no `posicionamento-parlamentares`):
+   o navegador baixa a lista de senadores, os gastos e as votações do ano atual; os outros anos são
+   baixados ao escolher o ano ou pelos botões "Carregar gastos de todos os anos" / "Carregar votações
+   desde 2007", e as matérias de cada senador ao abrir a aba. Um aviso no topo mostra o que já foi carregado.
+
+   A API legislativa aceita chamadas de qualquer site. Os CSVs da cota (Transparência do Senado) não
+   (CORS): o navegador os pede a `/senado-transparencia/...` e o servidor repassa ao Senado. Esse proxy
+   existe no `npm run dev`, no `npm run preview` e no nginx do Docker (`docker/nginx.conf`); no GitHub
+   Pages não há proxy, mas lá os dados gerados são publicados.
+
+   Se o proxy não conseguir baixar do Senado, o aviso no topo mostra o código do erro e um botão
+   "Tentar de novo"; o motivo exato fica no log do servidor, nas linhas `[senado-transparencia]`
+   (`docker compose logs dev` ou o terminal do `npm run dev`). O proxy do Vite não verifica o
+   certificado do Senado (o servidor nem sempre envia a cadeia completa, que o navegador completa
+   sozinho e o Node não); são dados públicos, só leitura, e o proxy só existe no desenvolvimento.
+
+   Para usar a API ao vivo mesmo com os arquivos gerados: `?fonte=api` na URL (há um link no rodapé)
+   ou `VITE_FONTE=api npm run dev`.
+
+O modo ao vivo usa as mesmas funções do gerador (`scripts/dados/lib/montar.mjs`), então os números
+são os mesmos; só os totais históricos (série por ano, presença) dependem de quantos anos já foram baixados.
+
+Gerar os arquivos (como o GitHub Actions faz):
+
+```bash
+npm run dados:teste                              # amostra: 10 senadores, gastos e votações de 2025–2026 (~1 min)
+npm run dados                                    # tudo (primeira vez: ~200 MB de downloads, 10–20 min)
+node scripts/dados/gerar.mjs --help              # todas as opções
+node scripts/dados/gerar.mjs --saida public/dados --anos 2026 --max 5
+```
+
+Os arquivos baixados ficam em `.brutos/` (cache): numa segunda execução só o ano atual e o anterior
+(gastos e votações) e as matérias de quem está em exercício são baixados de novo.
+`--atualizar-tudo` baixa tudo de novo; `--offline` não baixa nada.
+
+Para desenvolver com os dados do site publicado, sem gerar nada:
+
+```bash
+VITE_DADOS_URL=https://mashiro11.github.io/senadoEmDados/dados npm run dev
+# Windows (PowerShell): $env:VITE_DADOS_URL="https://mashiro11.github.io/senadoEmDados/dados"; npm run dev
+```
+
+## Docker
+
+Sem instalar Node na máquina (só Docker Desktop ou Docker Engine com o plugin compose):
+
+```bash
+docker compose up --build                                 # desenvolvimento: http://localhost:5173
+docker compose --profile prod up --build web              # produção (nginx): http://localhost:8080
+docker compose run --rm dados --max 10 --anos 2025,2026   # opcional: gerar uma amostra (~1 min)
+docker compose run --rm dados                             # opcional: gerar tudo (primeira vez: 10–20 min)
+```
+
+Sem dados gerados, os dois servidores (dev e nginx) consultam a API do Senado ao vivo.
+
+| Serviço | O que faz |
+|---|---|
+| `dados` | roda o gerador e grava em `./public/dados`, com o cache dos downloads em `./.brutos`. Aceita as mesmas opções de `gerar.mjs` (`--help`) |
+| `dev` | servidor do Vite com hot reload; `src/`, `scripts/`, `public/`, `index.html` e `vite.config.js` são montados da sua máquina |
+| `web` | build de produção servido pelo nginx; `./public/dados` é montada em `/dados` (somente leitura) |
+
+Os dados não entram na imagem: para atualizá-los, rode `docker compose run --rm dados` de novo
+(o nginx passa a servir os arquivos novos sem reiniciar). Para atualizar todo dia num servidor,
+agende esse comando no cron, por exemplo `41 4 * * * cd /caminho/senadoEmDados && docker compose run --rm dados`.
+
+## Publicação (GitHub Pages)
+
+O workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) roda **todo dia às 04:41 (Brasília)**,
+a cada push na `main`/`master` e pelo botão *Run workflow*: gera os dados, faz o build e publica.
+Os dados não vão para o git; os arquivos brutos ficam no cache do GitHub Actions entre as execuções.
+
+Configuração (uma vez):
+
+1. Crie o repositório `senadoEmDados` no GitHub (**público**: no plano gratuito o Pages só funciona em repositório público) e envie o código.
+2. **Settings → Pages → Build and deployment → Source: "GitHub Actions"**.
+3. Na aba **Actions**, rode *Publicar no GitHub Pages* uma primeira vez (ou faça um push).
+   O site fica em `https://<usuário>.github.io/senadoEmDados/`.
+
+### Tamanho e limites
+
+| | Estimativa |
+|---|---|
+| Dados brutos (cache do Actions) | ~200 MB (CEAPS 2008–2026: 103 MB; votações: ~35 MB; matérias: ~50 MB) |
+| Site publicado (`dist/`) | ~80–110 MB; cresce ~5–8 MB por ano |
+| Limite do GitHub Pages | 1 GB por site (o workflow falha acima de 950 MB) |
+
+Cada repositório tem o próprio site e a própria cota, então este projeto não divide espaço com o
+`posicionamento-parlamentares`. **Agendamentos são desativados após 60 dias sem atividade no repositório**:
+o GitHub avisa por e-mail; basta reativar o workflow na aba Actions ou fazer um commit.
+
+## Arquivos gerados (`dados/`)
+
+```
+meta.json                  quando e como foram gerados, tamanhos, downloads e problemas
+indice.json                todos os senadores com totais por ano e categoria, resumo de votos e matérias
+despesas/<id>/<ano>.json   despesas do senador no ano: { f: [[fornecedor, cnpj]], d: [linhas], m: [12 meses] }
+votos/<id>.json            [[ano, idVotacao, voto], ...]
+votacoes/<ano>.json        votações nominais do ano (matéria, ementa, descrição, resultado)
+materias/<id>.json         matérias de autoria do senador
+```
+
+Linha de despesa: `[mês, categoria, fornecedor, valor, data, documento, detalhamento, códigoDocumento]`,
+em que `categoria` é a posição em `indice.categorias` e `fornecedor` a posição em `f`.
+No índice, cada senador traz `g: { <ano>: [total, [[categoria, valor], ...]] }` e, se for da Mesa Diretora,
+`cg` (cargo) e `cgo` (ordem oficial); `indice.mesa` lista a composição na ordem oficial.
+
+## Estrutura
+
+```
+scripts/dados/gerar.mjs        linha de comando do gerador
+scripts/dados/lib/fontes.mjs   downloads com cache e novas tentativas (respeita o limite de requisições da API)
+scripts/dados/lib/csv.mjs      leitor de CSV (Windows-1252, aspas, quebras de linha nos campos)
+scripts/dados/lib/montar.mjs   transformação dos dados brutos nos arquivos do site (também usada pelo site no modo ao vivo)
+scripts/dados/fixtures/        amostras reais usadas nos testes
+src/                           site (React + Vite)
+src/dados.js                   escolhe a fonte: arquivos gerados ou API ao vivo
+src/fonteApi.js                modo ao vivo: consulta o Senado no navegador e monta os mesmos dados
+```

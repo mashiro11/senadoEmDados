@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+// Gera os arquivos JSON estáticos do site a partir dos dados abertos do Senado Federal.
+// Uso: node scripts/dados/gerar.mjs --help
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+import { Fontes, resumirEstatisticas } from './lib/fontes.mjs'
+import { decodificar } from './lib/csv.mjs'
+import {
+  montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, PRIMEIRA_LEGISLATURA,
+} from './lib/montar.mjs'
+import { emParalelo, legislaturaDaData, anosDaLegislatura, log } from './lib/util.mjs'
+import { escreverJSON } from './lib/arquivos.mjs'
+
+const AJUDA = `
+Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do Senado.
+
+  --saida <pasta>          onde gravar os JSON do site (padrão: public/dados)
+  --brutos <pasta>         cache dos arquivos baixados (padrão: .brutos)
+  --offline                não baixa nada: usa só o cache (testes)
+  --atualizar-tudo         baixa de novo também os anos antigos e as matérias de ex-senadores
+  --anos <a,b,...>         só estes anos (gastos e votações); ex.: --anos 2025,2026
+  --max <n>                só os n primeiros senadores em exercício (teste rápido)
+  --concorrencia <n>       consultas simultâneas à API legislativa (padrão: 3)
+  --timeout-segundos <n>   tempo máximo de cada download (padrão: 90)
+  --help
+`
+
+const { values: op } = parseArgs({
+  options: {
+    saida: { type: 'string', default: 'public/dados' },
+    brutos: { type: 'string', default: '.brutos' },
+    offline: { type: 'boolean', default: false },
+    'atualizar-tudo': { type: 'boolean', default: false },
+    anos: { type: 'string' },
+    max: { type: 'string' },
+    concorrencia: { type: 'string', default: '3' },
+    'timeout-segundos': { type: 'string', default: '90' },
+    help: { type: 'boolean', default: false },
+  },
+})
+
+if (op.help) {
+  console.log(AJUDA)
+  process.exit(0)
+}
+
+const inicio = Date.now()
+const agora = new Date()
+const anoAtual = agora.getUTCFullYear()
+const legAtual = legislaturaDaData(agora)
+const problemas = []
+const fontes = new Fontes({
+  brutos: op.brutos,
+  offline: op.offline,
+  atualizarTudo: op['atualizar-tudo'],
+  timeoutSegundos: Number(op['timeout-segundos']) || 90,
+  problemas,
+})
+const concorrencia = Math.max(1, Number(op.concorrencia) || 3)
+const filtroAnos = op.anos ? new Set(op.anos.split(',').map((x) => Number(x.trim())).filter(Boolean)) : null
+const max = op.max ? Number(op.max) : null
+
+const anosEntre = (de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => de + i).filter((a) => !filtroAnos || filtroAnos.has(a))
+
+const main = async () => {
+  log(`Legislatura atual: ${legAtual}ª. Cache: ${path.resolve(op.brutos)}${op.offline ? ' (offline)' : ''}`)
+
+  // 1. Senadores ---------------------------------------------------------------------------
+  const [atualJson, legJson] = [await fontes.senadoresAtuais(), await fontes.senadoresLegislaturas(PRIMEIRA_LEGISLATURA, legAtual)]
+  if (!atualJson && !legJson) throw new Error('Não foi possível obter a lista de senadores (nem do cache).')
+  const senadores = montarSenadores(atualJson, legJson, legAtual)
+  const mesa = montarMesa(await fontes.mesa())
+  if (!mesa.length) problemas.push('Mesa Diretora: composição não obtida')
+  log(`Senadores: ${senadores.size} (${[...senadores.values()].filter((s) => s.emExercicio).length} em exercício)`)
+
+  // Teste rápido: só alguns senadores em exercício
+  const escolhidos = max
+    ? new Set([...senadores.values()].filter((s) => s.emExercicio).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, max).map((s) => s.id))
+    : null
+
+  // 2. Gastos da cota (CEAPS): um CSV por ano --------------------------------------------
+  const csvPorAno = {}
+  const primeiroAnoCeaps = anosDaLegislatura(PRIMEIRA_LEGISLATURA).inicio + 1 // 2008
+  for (const ano of anosEntre(primeiroAnoCeaps, anoAtual)) {
+    const buf = await fontes.ceaps(ano, anoAtual)
+    if (buf) csvPorAno[ano] = decodificar(buf)
+  }
+  log(`CEAPS: ${Object.keys(csvPorAno).length} anos`)
+  const ceaps = montarCeaps(csvPorAno, senadores, problemas)
+
+  // 3. Votações nominais do Plenário -----------------------------------------------------
+  const votacoesPorAno = {}
+  const anosVot = anosEntre(anosDaLegislatura(PRIMEIRA_LEGISLATURA).inicio, anoAtual)
+  await emParalelo(anosVot, 2, async (ano) => {
+    const j = await fontes.votacoes(ano, anoAtual)
+    if (j) votacoesPorAno[ano] = j
+  })
+  const votacoes = montarVotacoes(votacoesPorAno, senadores)
+  log(`Votações: ${Object.values(votacoes.porAno).reduce((a, l) => a + l.length, 0)} em ${Object.keys(votacoes.porAno).length} anos`)
+
+  // 4. Matérias de autoria de cada senador ----------------------------------------------
+  const materias = new Map()
+  const comCodigo = [...senadores.values()].filter((s) => /^\d+$/.test(s.id) && (!escolhidos || escolhidos.has(s.id)))
+  let feitos = 0
+  await emParalelo(comCodigo, concorrencia, async (s) => {
+    const j = await fontes.processos(s.id, s.emExercicio)
+    if (j) materias.set(s.id, montarMaterias(j, s))
+    if (++feitos % 50 === 0) log(`  matérias: ${feitos}/${comCodigo.length}`)
+  })
+  log(`Matérias: ${materias.size} senadores`)
+
+  // 5. Arquivos do site ------------------------------------------------------------------
+  const geradoEm = new Date().toISOString()
+  if (escolhidos) for (const id of [...senadores.keys()]) if (!escolhidos.has(id)) senadores.delete(id)
+  const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, legAtual, geradoEm })
+  if (!indice.senadores.length) throw new Error('Nenhum senador com dados: nada foi gerado.')
+
+  const saida = op.saida
+  // apaga o conteúdo da pasta, mas não a pasta: ela pode estar montada no nginx (Docker)
+  fs.mkdirSync(saida, { recursive: true })
+  for (const item of fs.readdirSync(saida)) fs.rmSync(path.join(saida, item), { recursive: true, force: true })
+  const ids = new Set(indice.senadores.map((s) => s.id))
+  const tam = { despesas: 0, votos: 0, votacoes: 0, materias: 0, indice: 0 }
+  const conta = { despesas: 0, votos: 0, votacoes: 0, materias: 0 }
+
+  for (const [id, porAno] of ceaps.despesas) {
+    if (!ids.has(id)) continue
+    for (const [ano, a] of porAno) {
+      const meses = ceaps.totais.get(id)[ano].meses
+      tam.despesas += escreverJSON(path.join(saida, 'despesas', id, `${ano}.json`), { f: a.f, d: a.d, m: meses })
+      conta.despesas++
+    }
+  }
+  for (const [id, lista] of votacoes.votos) {
+    if (!ids.has(id)) continue
+    tam.votos += escreverJSON(path.join(saida, 'votos', `${id}.json`), lista)
+    conta.votos++
+  }
+  for (const [ano, lista] of Object.entries(votacoes.porAno)) {
+    if (!lista.length) continue
+    tam.votacoes += escreverJSON(path.join(saida, 'votacoes', `${ano}.json`), lista)
+    conta.votacoes++
+  }
+  for (const [id, m] of materias) {
+    if (!ids.has(id) || !m.lista.length) continue
+    tam.materias += escreverJSON(path.join(saida, 'materias', `${id}.json`), m.lista)
+    conta.materias++
+  }
+  tam.indice = escreverJSON(path.join(saida, 'indice.json'), indice)
+
+  const bytes = Object.values(tam).reduce((a, b) => a + b, 0)
+  const meta = {
+    versao: 1,
+    geradoEm,
+    duracaoMinutos: Math.round((Date.now() - inicio) / 600) / 100,
+    legislaturaAtual: legAtual,
+    senadores: indice.senadores.length,
+    emExercicio: indice.senadores.filter((s) => s.ex).length,
+    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + 2 },
+    bytes: { ...tam, total: bytes },
+    siglasVoto: votacoes.siglas,
+    downloads: { ...fontes.estatisticas },
+    fontes: {
+      ceaps: 'https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_<ano>.csv',
+      legislativo: 'https://legis.senado.leg.br/dadosabertos',
+    },
+    parcial: !!(max || filtroAnos),
+    problemas,
+  }
+  escreverJSON(path.join(saida, 'meta.json'), meta)
+
+  log(`Downloads: ${resumirEstatisticas(fontes)}`)
+  log(`Gerado em ${saida}: ${meta.arquivos.total} arquivos, ${(bytes / 1e6).toFixed(1)} MB, ${meta.duracaoMinutos} min`)
+  if (problemas.length) {
+    log(`${problemas.length} problema(s):`)
+    problemas.slice(0, 30).forEach((p) => console.log('  - ' + p))
+  }
+}
+
+main().catch((e) => {
+  console.error('ERRO:', e.message)
+  process.exit(1)
+})
