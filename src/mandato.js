@@ -35,7 +35,7 @@ export const mandatoAtual = (md, hoje = new Date()) => {
   const ano = anoDeReferencia(hoje)
   const vigente = md.filter(([i, f]) => i <= ano && ano < f).sort((a, b) => b[0] - a[0])[0]
   const m = vigente || md.slice().sort((a, b) => b[0] - a[0])[0]
-  return { inicio: m[0], fim: m[1], uf: m[2], titular: !!m[3], leg: legislaturaQueComecaEm(m[0]), atual: !!vigente }
+  return { inicio: m[0], fim: m[1], uf: m[2], titular: !!m[3], leg: legislaturaQueComecaEm(m[0]), atual: !!vigente, suplencia: (!m[3] && m[4]) || null }
 }
 
 /** Grupos de mandato vigentes hoje e o próximo (eleição já realizada ou a próxima). */
@@ -52,4 +52,54 @@ export const gruposDeMandato = (hoje = new Date()) => {
   const inicioProx = inicioDaLegislatura(proxima)
   grupos.push({ leg: proxima, inicio: inicioProx, fim: inicioProx + 8, eleicao: inicioProx - 1, cadeiras: cadeirasRenovadas(proxima), emExercicio: false })
   return grupos
+}
+
+/** "1º Suplente" -> "1ª suplente" (senadora) ou "1º suplente" */
+export const rotuloSuplencia = (participacao, sexo) => {
+  const t = String(participacao || 'Suplente').toLowerCase()
+  return sexo === 'F' ? t.replace('º', 'ª') : t
+}
+
+// ---------------------------------------------------------------------------------------
+// Exercício do mandato (a partir do 5º elemento de cada mandato em `md`)
+//   titular:  { ex: [[inicio, fim, causa]], sb: [[id, nome, participacao, inicio, fim, causa]] }
+//   suplente: { p, t: [id, nome], ex: [[inicio, fim, causa]], at: [[fim, causa]] }
+// ---------------------------------------------------------------------------------------
+
+/** Quando e por que o senador deixou o exercício (último período conhecido). null se não se sabe. */
+export const saidaDoExercicio = (md, hoje = new Date()) => {
+  const ano = anoDeReferencia(hoje)
+  const lista = (md || []).slice().sort((a, b) => a[0] - b[0])
+  const periodos = lista.flatMap((m) => ((m[4] && m[4].ex) || []).map(([inicio, fim, causa]) => ({ inicio, fim, causa, fimMandato: m[1] })))
+    .sort((a, b) => a.inicio.localeCompare(b.inicio))
+  const ultimo = periodos[periodos.length - 1]
+  if (ultimo && ultimo.fim) return { data: ultimo.fim, causa: ultimo.causa || '' }
+  // sem data de saída: se o mandato já terminou, a saída foi no fim do mandato (31 de janeiro)
+  const fimMandato = ultimo ? ultimo.fimMandato : lista.length ? lista[lista.length - 1][1] : null
+  if (fimMandato && fimMandato <= ano) return { data: `${fimMandato}-01-31`, causa: 'Fim do mandato' }
+  return null
+}
+
+/** Períodos do titular e dos suplentes que o substituíram, em ordem. */
+export const linhaDoExercicio = (mandato) => {
+  const x = mandato && mandato[3] && mandato[4]
+  if (!x) return []
+  return [
+    ...(x.ex || []).map(([inicio, fim, causa]) => ({ titular: true, inicio, fim, causa })),
+    ...(x.sb || []).map(([id, nome, participacao, inicio, fim, causa]) => ({ titular: false, id, nome, participacao, inicio, fim, causa })),
+  ].sort((a, b) => a.inicio.localeCompare(b.inicio) || (a.titular ? -1 : 1))
+}
+
+/** Houve afastamento do titular nesse mandato (saiu e outro exerceu, ou saiu e voltou)? */
+export const teveAfastamento = (mandato) => {
+  const x = mandato && mandato[3] && mandato[4]
+  return !!x && ((x.sb && x.sb.length > 0) || (x.ex || []).length > 1)
+}
+
+/** Início e término da suplência (do 1º ao último período de exercício do suplente). */
+export const periodoDaSuplencia = (suplencia) => {
+  const ex = ((suplencia && suplencia.ex) || []).slice().sort((a, b) => a[0].localeCompare(b[0]))
+  if (!ex.length) return null
+  const ultimo = ex[ex.length - 1]
+  return { inicio: ex[0][0], fim: ultimo[1] || null, causa: ultimo[1] ? ultimo[2] || '' : '' }
 }

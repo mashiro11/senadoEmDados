@@ -4,6 +4,7 @@ import Gastos from './Gastos.jsx'
 import Votacoes from './Votacoes.jsx'
 import Materias from './Materias.jsx'
 import Assessores from './Assessores.jsx'
+import Suplencia from './Suplencia.jsx'
 import { ESTADOS, moeda, pct, presenca, resumoMandatos, textoMandatos } from '../formato.js'
 import { cotaAtual } from '../cota.js'
 
@@ -38,7 +39,8 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
             <div className="detalhe-partido">
               {[s.p, s.uf && `${ESTADOS[s.uf] || s.uf}`].filter(Boolean).join(' · ')}
               {s.ex ? ' · em exercício' : ' · fora de exercício'}
-              {s.pa && s.pa !== 'Titular' ? ` · ${s.pa}` : ''}
+              {/* a suplência é detalhada no quadro abaixo; sem histórico de mandatos, mostra a participação */}
+              {!s.md && s.pa && s.pa !== 'Titular' ? ` · ${s.pa}` : ''}
             </div>
             {s.b && <div className="fraco">{s.b}</div>}
             {legs && <div className="fraco">Legislaturas: {legs}</div>}
@@ -46,8 +48,8 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
               <div className="fraco">
                 {resumoMandatos(s.md).titular
                   ? <>Eleito para <strong>{resumoMandatos(s.md).titular}</strong> {resumoMandatos(s.md).titular === 1 ? 'mandato' : 'mandatos'}</>
-                  : <>Suplente que assumiu o mandato</>}
-                : {textoMandatos(s.md)}
+                  : <>Exerceu mandato como suplente</>}
+                : {textoMandatos(s.md, { marcarSuplente: resumoMandatos(s.md).titular > 0 })}
               </div>
             )}
             {cotaAtual(s.uf) && (
@@ -60,6 +62,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
               {s.em && <a href={`mailto:${s.em}`}>{s.em}</a>}
               {s.tel && <a href={`tel:+55${s.tel.replace(/\D/g, '')}`}>{s.tel}</a>}
             </div>
+            <Suplencia senador={s} indice={indice} />
             {s.sc && <div className="aviso-linha">Nome encontrado só nos gastos da cota: não foi identificado na lista de senadores da API.</div>}
           </div>
         </header>

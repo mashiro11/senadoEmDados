@@ -1,8 +1,8 @@
 // Peças visuais pequenas reaproveitadas em várias telas.
 import { useState } from 'react'
 import { useFonte } from '../dados.js'
-import { corCategoria, moeda, rotuloCategoria, pct } from '../formato.js'
-import { corDaLegislatura, mandatoAtual } from '../mandato.js'
+import { corCategoria, data, moeda, rotuloCategoria, pct } from '../formato.js'
+import { corDaLegislatura, mandatoAtual, periodoDaSuplencia } from '../mandato.js'
 
 /** Botões de escolha única (quebram linha em telas estreitas). */
 export const Segmentado = ({ rotulo, opcoes, valor, onChange }) => (
@@ -156,7 +156,22 @@ export const SeloMandato = ({ senador, longo = false }) => {
     <span className={`selo-mandato${m.atual ? '' : ' encerrado'}`} style={{ '--cor': cor }} title={titulo}>
       {longo
         ? <>{m.atual ? 'Mandato' : 'Último mandato'} {quando} · iniciado na {m.leg}ª legislatura{m.titular ? '' : ' · suplente'}</>
-        : <>{m.leg}ª · {quando}{m.titular ? '' : ' · supl.'}</>}
+        : m.titular ? <>{m.leg}ª · {quando}</> : <>{m.leg}ª</>}
+    </span>
+  )
+}
+
+/** Cartão de suplente: selo à parte com o período da suplência ("supl. início | fim", fim só se já terminou). */
+export const SeloSuplencia = ({ senador }) => {
+  const m = mandatoAtual(senador.md)
+  if (!m || m.titular) return null
+  const ps = periodoDaSuplencia(m.suplencia)
+  const titulo = ps
+    ? `Suplente desde ${data(ps.inicio)}${ps.fim ? ` até ${data(ps.fim)}` : ''}`
+    : 'Suplente (período de exercício não informado)'
+  return (
+    <span className="selo-mandato selo-suplencia" style={{ '--cor': corDaLegislatura(m.leg) }} title={titulo}>
+      supl.{ps ? ` ${data(ps.inicio)}${ps.fim ? ` | ${data(ps.fim)}` : ''}` : ''}
     </span>
   )
 }

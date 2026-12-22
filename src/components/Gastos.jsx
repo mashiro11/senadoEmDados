@@ -10,18 +10,13 @@ import { BarraCategorias, Carregando, Colunas, Erro, LegendaCategorias, NotaAnos
 import {
   MESES, PRIMEIRO_ANO_COMPROVANTE, PRIMEIRO_ANO_DETALHE, corCategoria, data, linkDespesa, moeda, moedaCurta, pct, rotuloCategoria,
 } from '../formato.js'
+import { OpcoesPeriodo, legislaturaDoAno, opcoesDePeriodo, periodoPadrao } from '../periodos.jsx'
 import { cotaAnual, cotaMensal } from '../cota.js'
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-// Legislatura de um ano de gastos: a 57ª corresponde a 2023–2026 (a 53ª a 2007–2010).
+// Períodos: mandato (8 anos), legislatura (4 anos) ou tudo — ver src/periodos.jsx.
 // (A legislatura começa em fevereiro; os gastos de janeiro ficam com o ano em que ocorreram.)
-const legislaturaDoAno = (ano) => 57 + Math.floor((ano - 2023) / 4)
-const anosDaLegislatura = (leg) => {
-  const inicio = 2023 + 4 * (leg - 57)
-  return [inicio, inicio + 1, inicio + 2, inicio + 3]
-}
-const TODAS = 'todas'
 
 /** Despesas de vários anos, como objetos (ano incluído). */
 const useDespesas = (id, anos) =>
@@ -45,11 +40,11 @@ const porCategoria = (linhas) => {
 export default function Gastos({ senador: s, indice, anoInicial }) {
   const { modo } = useFonte()
   const anos = Object.keys(s.g || {}).map(Number).sort((a, b) => a - b)
-  const legs = [...new Set(anos.map(legislaturaDoAno))]
+  const opcoes = opcoesDePeriodo(anos, s.md)
 
   // Filtros (a "fonte da verdade" de tudo o que aparece na aba)
   const anoPadrao = anos.includes(anoInicial) ? anoInicial : anos[anos.length - 1]
-  const [leg, setLeg] = useState(anoPadrao ? legislaturaDoAno(anoPadrao) : null)
+  const [periodo, setPeriodo] = useState(() => periodoPadrao(opcoes, anoPadrao))
   const [ano, setAno] = useState(anoPadrao ?? null) // null = toda a legislatura
   const [mes, setMes] = useState(null) // 1–12; null = o ano todo
   const [cat, setCat] = useState(null) // índice da categoria; null = todas
@@ -57,7 +52,8 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   const [ordem, setOrdem] = useState('data')
   const [grafico, setGrafico] = useState('ano') // ano | mes | nenhum
 
-  const anosDoEscopo = leg === TODAS ? anos : anos.filter((a) => legislaturaDoAno(a) === leg)
+  const escopo = opcoes.porChave.get(periodo) || opcoes.todas
+  const anosDoEscopo = escopo.anos
   const { dados: linhas, erro, carregando } = useDespesas(s.id, anosDoEscopo)
 
   const termo = normalizar(busca.trim())
@@ -91,14 +87,14 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   }
 
   // ---- ações (filtros e cliques nos gráficos) -------------------------------------------
-  const escolherLeg = (v) => {
-    setLeg(v === TODAS ? TODAS : Number(v))
+  const escolherPeriodo = (v) => {
+    setPeriodo(v)
     setAno(null)
     setMes(null)
   }
   const escolherAno = (a) => {
-    // um ano de outra legislatura muda também a legislatura
-    if (a != null && leg !== TODAS && legislaturaDoAno(a) !== leg) setLeg(legislaturaDoAno(a))
+    // um ano fora do período escolhido muda o período para a legislatura daquele ano
+    if (a != null && !anosDoEscopo.includes(a)) setPeriodo(`leg-${legislaturaDoAno(a)}`)
     setAno(a)
     setMes(null)
   }
@@ -156,7 +152,7 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   })()
 
   const descricaoPeriodo = [
-    mes != null ? `${MESES[mes - 1]}/${ano}` : ano != null ? String(ano) : leg === TODAS ? `${anos[0]}–${anos[anos.length - 1]}` : `${leg}ª legislatura`,
+    mes != null ? `${MESES[mes - 1]}/${ano}` : ano != null ? String(ano) : escopo.curto,
     cat != null && rotuloCategoria(indice.categorias[cat]),
     termo && `"${busca.trim()}"`,
   ].filter(Boolean).join(' · ')
@@ -171,19 +167,15 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
       <div className="detalhe-bloco filtros-gastos">
         <div className="controles-linha esquerda">
           <label className="controle">
-            <span>Legislatura</span>
-            <select value={leg} onChange={(e) => escolherLeg(e.target.value)}>
-              {legs.slice().reverse().map((l) => {
-                const [i, , , f] = anosDaLegislatura(l)
-                return <option key={l} value={l}>{l}ª ({i}–{f})</option>
-              })}
-              {legs.length > 1 && <option value={TODAS}>Todo o período ({anos[0]}–{anos[anos.length - 1]})</option>}
+            <span>Período</span>
+            <select value={escopo.chave} onChange={(e) => escolherPeriodo(e.target.value)}>
+              <OpcoesPeriodo opcoes={opcoes} />
             </select>
           </label>
           <label className="controle">
             <span>Ano</span>
             <select value={ano ?? ''} onChange={(e) => escolherAno(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">{leg === TODAS ? 'Todos' : 'Toda a legislatura'}</option>
+              <option value="">{escopo.tipo === 'mandato' ? 'Todo o mandato' : escopo.tipo === 'legislatura' ? 'Toda a legislatura' : 'Todos'}</option>
               {anosDoEscopo.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
@@ -310,7 +302,7 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
                   ? `"Detalhes" abre a despesa no Portal da Transparência do Senado; os comprovantes digitalizados existem a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
                   : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE}.`}
             </p>
-            <ListaDespesas key={`${leg}|${ano}|${mes}|${cat}|${termo}|${ordem}`} lista={filtradas} categorias={indice.categorias} senador={s.id} />
+            <ListaDespesas key={`${periodo}|${ano}|${mes}|${cat}|${termo}|${ordem}`} lista={filtradas} categorias={indice.categorias} senador={s.id} />
           </div>
         </>
       )}

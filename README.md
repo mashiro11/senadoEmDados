@@ -24,7 +24,9 @@ sem servidor nem banco de dados.
 - **Lista de senadores** (em exercício ou todos com gastos no ano), agrupada por estado ou partido,
   com pesquisa e ordenação por gasto total, por categoria, presença nas votações ou projetos apresentados.
 - **Tela do senador** (link direto: `#senador/<código>`):
-  - *Gastos*: um único conjunto de filtros (legislatura ou todo o período, ano, mês, categoria,
+  - *Período* (gastos e votações): o mandato atual completo (8 anos = duas legislaturas, o padrão), mandatos
+    anteriores, cada legislatura separadamente ou todo o período (`src/periodos.js`);
+  - *Gastos*: um único conjunto de filtros (período, ano, mês, categoria,
     fornecedor) define o total, o gráfico, a divisão por categoria, os principais fornecedores e a
     lista de despesas. O gráfico é opcional (por ano, por mês ou oculto) e divide cada coluna por
     categoria; clicar num ano, num mês ou numa categoria ajusta os filtros (clicar de novo desfaz).
@@ -41,6 +43,11 @@ sem servidor nem banco de dados.
   em até 50 comissionados) e quanto o gabinete pode gastar com eles por mês e por ano, com a comparação com
   os gabinetes atuais. Valores e fontes em `src/gabinete.js` (Regulamento Administrativo do Senado, Anexo I,
   e tabela de remuneração dos cargos em comissão); atualize-os quando o Senado publicar uma nova tabela.
+- **Suplentes**: o cartão indica de quem o senador é suplente; a tela de detalhes mostra o titular substituído
+  (com link), por que ele deixou o exercício (licença, renúncia, falecimento...) e os períodos em que o suplente
+  exerceu o mandato, com a data de início e de término da suplência, a partir do histórico de mandatos da API legislativa.
+- **Exercício do mandato**: senadores fora de exercício mostram quando e por que saíram; titulares que se afastaram e
+  voltaram têm a linha do tempo do mandato, com os períodos em que exerceram e os suplentes que os substituíram.
 - **Cartão do senador**: quantos mandatos para os quais foi eleito (histórico desde 1955) e quantos assessores tem.
 
 ## Fontes

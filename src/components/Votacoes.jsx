@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { carregarVotacoes, carregarVotos, useCarga, useFonte } from '../dados.js'
 import { Carregando, Erro, NotaAnosAoVivo, Segmentado, useMaisItens } from './ui.jsx'
+import { OpcoesPeriodo, opcoesDePeriodo, periodoPadrao } from '../periodos.jsx'
 import { GRUPOS_VOTO, RESULTADOS, data, grupoDoVoto, inteiro, linkMateria, pct, rotuloVoto } from '../formato.js'
 
 const BarraVotos = ({ contagem }) => {
@@ -34,7 +35,12 @@ export default function Votacoes({ senador: s }) {
   const { modo } = useFonte()
   // no modo ao vivo, os votos mudam quando mais anos são baixados
   const { dados: votos, erro, carregando } = useCarga(() => (s.vt ? carregarVotos(s.id) : Promise.resolve([])), [s.id, s.vt && s.vt.total])
-  const anos = s.vt ? s.vt.anos : []
+  const anosTodos = s.vt ? s.vt.anos : []
+  // Período: mandato atual (padrão), outro mandato, uma legislatura ou tudo
+  const opcoes = opcoesDePeriodo(anosTodos, s.md)
+  const [periodo, setPeriodo] = useState(() => periodoPadrao(opcoes, null))
+  const escopo = opcoes.porChave.get(periodo) || opcoes.todas
+  const anos = escopo.anos
   const [escolhido, setAno] = useState(null)
   const ano = anos.includes(escolhido) ? escolhido : anos[anos.length - 1]
 
@@ -49,11 +55,23 @@ export default function Votacoes({ senador: s }) {
   if (carregando) return <Carregando texto="Carregando votos…" />
   if (erro) return <Erro erro={erro} />
 
+  const doPeriodo = votos.filter((v) => anos.includes(v[0]))
   return (
     <div>
       <div className="detalhe-bloco">
-        <h3>Todas as votações nominais <span className="fraco">· {inteiro.format(votos.length)} de {anos[0]} a {anos[anos.length - 1]}</span></h3>
-        <BarraVotos contagem={contar(votos)} />
+        <div className="controles-linha esquerda">
+          <label className="controle">
+            <span>Período</span>
+            <select value={escopo.chave} onChange={(e) => { setPeriodo(e.target.value); setAno(null) }}>
+              <OpcoesPeriodo opcoes={opcoes} />
+            </select>
+          </label>
+        </div>
+        <h3>
+          Votações nominais · {escopo.tipo === 'todas' ? 'todo o período' : escopo.curto}{' '}
+          <span className="fraco">· {inteiro.format(doPeriodo.length)} votos{anos.length > 1 ? ` de ${anos[0]} a ${anos[anos.length - 1]}` : anos.length ? ` em ${anos[0]}` : ''}</span>
+        </h3>
+        <BarraVotos contagem={contar(doPeriodo)} />
         <NotaAnosAoVivo tipo="votacoes" />
         <p className="nota">
           Votações nominais do Plenário em que o senador constou na lista de votantes. "Presente sem voto" inclui quem
@@ -63,7 +81,7 @@ export default function Votacoes({ senador: s }) {
       <div className="detalhe-bloco">
         <div className="controles-linha esquerda">
           <label className="controle">
-            <span>Ano</span>
+            <span>Ano ({escopo.tipo === 'mandato' ? 'do mandato' : escopo.tipo === 'legislatura' ? 'da legislatura' : 'todos'})</span>
             <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
               {anos.slice().reverse().map((a) => <option key={a} value={a}>{a}</option>)}
             </select>

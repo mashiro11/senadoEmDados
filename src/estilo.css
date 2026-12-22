@@ -276,3 +276,21 @@ code { background: #ecebe6; padding: 1px 5px; border-radius: 4px; }
 .linha-tempo-hoje { position: absolute; transform: translateX(-50%); top: 12px; color: #c2452d; font-weight: 700; }
 .hoje-linha { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #c2452d; opacity: .7; z-index: 1; }
 .eixo { height: 30px; }
+
+/* Suplência */
+.suplencia { margin-top: 6px; padding: 6px 10px; border-left: 4px solid #8a63c9; background: #f6f2fc; border-radius: 0 8px 8px 0; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.cartao-suplente { font-size: 12px; color: #6b4aa8; font-weight: 600; }
+
+/* Resumo da cota: gráfico por ano como gráfico principal (clicável) */
+.grafico-principal { margin: 4px 0 10px; }
+.grafico-principal h3 { text-align: center; }
+.grafico-principal .colunas { height: 190px; }
+.grafico-principal .coluna-rotulo { font-size: 11px; }
+.ano-escolhido { text-align: center; font-size: 18px; margin: 8px 0 2px; color: var(--azul); }
+.resumo-duas { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+
+.linha-exercicio { margin: 4px 0 2px; padding-left: 18px; }
+.linha-exercicio li { margin: 2px 0; }
+.linha-exercicio li.substituto { color: #6b4aa8; }
+.linha-exercicio .quando { font-variant-numeric: tabular-nums; font-weight: 600; }
+.selo-suplencia { background: #fff; color: var(--cor); font-weight: 600; }

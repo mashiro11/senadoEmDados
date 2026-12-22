@@ -237,7 +237,7 @@ test('mandato atual, legislatura de início e grupos de renovação', async () =
   const hoje = new Date(2026, 11, 22)
   // Paulo Paim: 3 mandatos; o atual vai de 2019 a 2027 (56ª legislatura)
   assert.deepEqual(mandatoAtual([[2003, 2011, 'RS', 1], [2011, 2019, 'RS', 1], [2019, 2027, 'RS', 1]], hoje),
-    { inicio: 2019, fim: 2027, uf: 'RS', titular: true, leg: 56, atual: true })
+    { inicio: 2019, fim: 2027, uf: 'RS', titular: true, leg: 56, atual: true, suplencia: null })
   // Alan Rick: 2023–2031 (57ª)
   assert.equal(mandatoAtual([[2023, 2031, 'AC', 1]], hoje).leg, 57)
   // ex-senador: último mandato, encerrado
@@ -253,4 +253,76 @@ test('mandato atual, legislatura de início e grupos de renovação', async () =
   const g = gruposDeMandato(hoje)
   assert.deepEqual(g.map((x) => [x.leg, x.inicio, x.fim, x.cadeiras, x.emExercicio]),
     [[56, 2019, 2027, 54, true], [57, 2023, 2031, 27, true], [58, 2027, 2035, 54, false]])
+})
+
+test('períodos da tela de detalhes: mandatos, legislaturas e todo o período', async () => {
+  const { opcoesDePeriodo, periodoPadrao } = await import('../src/periodos.js')
+  const hoje = new Date(2026, 11, 22)
+  // Paulo Paim: mandatos 2003–2011, 2011–2019, 2019–2027; gastos de 2008 a 2026
+  const anos = Array.from({ length: 19 }, (_, i) => 2008 + i)
+  const md = [[2003, 2011, 'RS', 1], [2011, 2019, 'RS', 1], [2019, 2027, 'RS', 1]]
+  const o = opcoesDePeriodo(anos, md, hoje)
+  assert.deepEqual(o.mandatos.map((m) => m.chave), ['mandato-2019', 'mandato-2011', 'mandato-2003'])
+  assert.equal(o.atual.chave, 'mandato-2019')
+  assert.deepEqual(o.atual.anos, [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]) // duas legislaturas
+  assert.match(o.atual.rotulo, /^Mandato atual 2019–2027 · 56ª e 57ª leg\.$/)
+  assert.deepEqual(o.mandatos[2].anos, [2008, 2009, 2010]) // só os anos com dados
+  assert.deepEqual(o.legislaturas.map((l) => l.chave), ['leg-57', 'leg-56', 'leg-55', 'leg-54', 'leg-53'])
+  assert.deepEqual(o.porChave.get('leg-57').anos, [2023, 2024, 2025, 2026])
+  assert.equal(periodoPadrao(o, 2025), 'mandato-2019')
+  assert.equal(periodoPadrao(o, 2012), 'leg-54')
+  // ex-senador (sem mandato atual): padrão é a legislatura do ano
+  const ex = opcoesDePeriodo([2009, 2010], [[2003, 2011, 'PI', 0]], hoje)
+  assert.equal(ex.atual, null)
+  assert.match(ex.mandatos[0].rotulo, /suplente/)
+  assert.equal(periodoPadrao(ex, 2010), 'leg-53')
+})
+
+test('suplência: titular substituído, afastamentos do titular e exercícios do suplente', () => {
+  const md = montarMandatos(json('historico.json'))
+  // Ana Paula Lobato, 1ª suplente de Flávio Dino (que renunciou em 20/02/2024)
+  const [ana] = md.get('6358')
+  assert.equal(ana.titular, false)
+  assert.equal(ana.participacao, '1º Suplente')
+  assert.deepEqual(ana.deTitular, { id: '4605', nome: 'Flávio Dino' })
+  assert.deepEqual(ana.afastamentosDoTitular.map((e) => [e.fim, e.causa]),
+    [['2023-02-02', 'Afastamento do exercício'], ['2024-02-20', 'Renúncia']])
+  assert.deepEqual(ana.exercicios.map((e) => e.inicio), ['2023-02-02', '2024-02-21', '2026-10-06'])
+  assert.equal(ana.exercicios[2].fim, '')
+  // Carlos Portinho, suplente de Arolde de Oliveira (falecido em 21/10/2020)
+  const [port] = md.get('5936')
+  assert.deepEqual(port.deTitular, { id: '751', nome: 'Arolde de Oliveira' })
+  assert.deepEqual(port.afastamentosDoTitular.map((e) => [e.fim, e.causa]), [['2020-10-21', 'Falecimento']])
+  // titular não tem dados de suplência, mas tem os exercícios e os suplentes que o substituíram
+  const [dino] = md.get('4605')
+  assert.equal(dino.deTitular, undefined)
+  assert.deepEqual(dino.exercicios.map((e) => [e.inicio, e.fim, e.causa]),
+    [['2023-02-01', '2023-02-02', 'Afastamento do exercício'], ['2024-02-01', '2024-02-20', 'Renúncia']])
+  assert.deepEqual(dino.substitutos.map((e) => [e.nome, e.inicio]),
+    [['Ana Paula Lobato', '2023-02-02'], ['Ana Paula Lobato', '2024-02-21'], ['Ana Paula Lobato', '2026-10-06']])
+})
+
+test('exercício: saída, linha do tempo do titular e período da suplência', async () => {
+  const { saidaDoExercicio, linhaDoExercicio, teveAfastamento, periodoDaSuplencia, mandatoAtual } = await import('../src/mandato.js')
+  const hoje = new Date(2026, 11, 22)
+  const dino = [2023, 2031, 'MA', 1, {
+    ex: [['2023-02-01', '2023-02-02', 'Afastamento do exercício'], ['2024-02-01', '2024-02-20', 'Renúncia']],
+    sb: [['6358', 'Ana Paula Lobato', '1º Suplente', '2023-02-02', '2024-01-31', 'Retorno do titular'],
+      ['6358', 'Ana Paula Lobato', '1º Suplente', '2024-02-21', '', '']],
+  }]
+  // saiu, voltou (01/02/2024) e renunciou
+  assert.deepEqual(saidaDoExercicio([dino], hoje), { data: '2024-02-20', causa: 'Renúncia' })
+  assert.equal(teveAfastamento(dino), true)
+  assert.deepEqual(linhaDoExercicio(dino).map((e) => [e.titular, e.inicio]),
+    [[true, '2023-02-01'], [false, '2023-02-02'], [true, '2024-02-01'], [false, '2024-02-21']])
+  assert.equal(mandatoAtual([dino], hoje).suplencia, null)
+  // sem períodos: mandato encerrado -> saída no fim do mandato; mandato vigente -> desconhecida
+  assert.deepEqual(saidaDoExercicio([[2011, 2019, 'SP', 1]], hoje), { data: '2019-01-31', causa: 'Fim do mandato' })
+  assert.equal(saidaDoExercicio([[2023, 2031, 'SP', 1]], hoje), null)
+  assert.equal(teveAfastamento([2023, 2031, 'SP', 1, { ex: [['2023-02-01', '', '']] }]), false)
+  // suplência: do primeiro ao último exercício
+  assert.deepEqual(periodoDaSuplencia({ ex: [['2024-02-21', '2026-07-30', 'Licença'], ['2023-02-02', '2024-01-31', 'Retorno do titular']] }),
+    { inicio: '2023-02-02', fim: '2026-07-30', causa: 'Licença' })
+  assert.deepEqual(periodoDaSuplencia({ ex: [['2023-02-02', '2024-01-31', 'x'], ['2026-10-06', '', '']] }),
+    { inicio: '2023-02-02', fim: null, causa: '' })
 })

@@ -3,7 +3,7 @@ import { BarraCategorias, CargoMesa, Colunas, LegendaCategorias } from './ui.jsx
 import { ESTADOS, corCategoria, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
 import { ATO_ATUAL, URL_ATO_ATUAL, URL_ATO_2023, VIGENCIA_ATUAL, cotaAtual, resumoCotaAtual } from '../cota.js'
 
-export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }) {
+export default function ResumoGeral({ indice, lista, ano, anosDisponiveis, onAno, escopoTexto, onAbrir }) {
   const { partes, total, comGasto, top } = useMemo(() => {
     const m = new Map()
     let total = 0
@@ -19,8 +19,9 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
     return { partes: [...m.entries()].sort((a, b) => b[1] - a[1]), total, comGasto, top }
   }, [lista, ano])
 
-  // Total por ano de todos os senadores (contexto histórico)
-  const porAno = useMemo(() => indice.anosCeaps.map((a) => {
+  // Total por ano de todos os senadores: o gráfico principal, que também escolhe o ano dos blocos abaixo.
+  // No modo ao vivo, os anos ainda não baixados aparecem vazios e são baixados ao clicar.
+  const porAno = useMemo(() => (anosDisponiveis || indice.anosCeaps).map((a) => {
     const m = new Map()
     let valor = 0
     for (const s of indice.senadores) {
@@ -28,8 +29,9 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
       valor += s.g[a][0]
       for (const [c, v] of s.g[a][1]) m.set(c, (m.get(c) || 0) + v)
     }
-    return { chave: a, rotulo: String(a).slice(2), valor, partes: [...m.entries()] }
-  }), [indice])
+    const carregado = indice.anosCeaps.includes(a)
+    return { chave: a, rotulo: String(a), valor, partes: [...m.entries()], dica: carregado ? String(a) : `${a} (clique para baixar)` }
+  }), [indice, anosDisponiveis])
 
   const maxTop = top.length ? top[0].g[ano][0] : 1
 
@@ -39,7 +41,15 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
 
   return (
     <section className="painel resumo" aria-label="Resumo geral">
-      <h2 className="secao-titulo">Cota parlamentar em {ano}: {moeda.format(total)}</h2>
+      <h2 className="secao-titulo">Cota parlamentar (CEAPS)</h2>
+
+      <div className="grafico-principal">
+        <h3>Total da cota por ano <span className="fraco">· clique num ano para ver as categorias e os maiores gastos daquele ano</span></h3>
+        <Colunas itens={porAno} selecionado={ano} onSelect={onAno} categorias={indice.categorias} formatar={(v) => moeda.format(v)} />
+        <p className="nota">Soma de todos os senadores que receberam reembolsos em cada ano (inclusive suplentes em exercício); cada coluna é dividida por categoria.</p>
+      </div>
+
+      <h3 className="ano-escolhido">{ano}: {moeda.format(total)}</h3>
       <p className="nota">
         Soma dos reembolsos de {comGasto} {comGasto === 1 ? escopoTexto.replace('senadores', 'senador') : escopoTexto}
         {comGasto ? ` · média de ${moeda.format(total / comGasto)} por senador` : ''}.
@@ -51,11 +61,9 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
         </p>
       )}
 
-      <ValorDaCota />
-
-      <div className="resumo-colunas">
+      <div className="resumo-colunas resumo-duas">
         <div>
-          <h3>Por categoria</h3>
+          <h3>Por categoria em {ano}</h3>
           <BarraCategorias partes={partes} categorias={indice.categorias} altura={14} />
           <table className="tabela-categorias">
             <tbody>
@@ -85,16 +93,13 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
           </ol>
         </div>
 
-        <div>
-          <h3>Total da cota por ano</h3>
-          <Colunas itens={porAno} selecionado={ano} categorias={indice.categorias} formatar={(v) => moeda.format(v)} />
-          <p className="nota">Todos os senadores que receberam reembolsos em cada ano (inclusive suplentes em exercício).</p>
-        </div>
       </div>
       <details className="legenda-detalhes">
         <summary>Legenda das cores</summary>
         <LegendaCategorias categorias={indice.categorias} />
       </details>
+
+      <ValorDaCota />
     </section>
   )
 }

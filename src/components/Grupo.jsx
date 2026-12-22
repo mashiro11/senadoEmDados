@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { BarraCategorias, CargoMesa, Foto, SeloMandato } from './ui.jsx'
-import { corDaLegislatura, mandatoAtual } from '../mandato.js'
+import { BarraCategorias, CargoMesa, Foto, SeloMandato, SeloSuplencia } from './ui.jsx'
+import { corDaLegislatura, mandatoAtual, rotuloSuplencia } from '../mandato.js'
 import { moeda, moedaCurta, pct, presenca, resumoMandatos, textoMandatos } from '../formato.js'
 import { cotaAtual } from '../cota.js'
 
@@ -22,9 +22,14 @@ export const Cartao = ({ senador: s, ano, categorias, maxGasto, criterio, onAbri
       style={{ '--cor-mandato': mandatoAtual(s.md) ? corDaLegislatura(mandatoAtual(s.md).leg) : 'transparent' }}>
       <Foto senador={s} tamanho={56} />
       <div className="cartao-corpo">
-        <div className="cartao-selos"><SeloMandato senador={s} /><CargoMesa senador={s} /></div>
+        <div className="cartao-selos"><SeloMandato senador={s} /><SeloSuplencia senador={s} /><CargoMesa senador={s} /></div>
         <div className="cartao-nome">{s.n}</div>
         <div className="cartao-partido">{[s.p, s.uf].filter(Boolean).join(' - ') || 'Partido não informado'}{!s.ex && ' · fora de exercício'}</div>
+        {(() => {
+          const m = mandatoAtual(s.md)
+          const t = m && !m.titular && m.suplencia && m.suplencia.t
+          return t ? <div className="cartao-suplente" title={`${rotuloSuplencia(m.suplencia.p, s.sx)} do mandato ${m.inicio}–${m.fim}`}>Suplente de {t[1]}</div> : null
+        })()}
         <div className="cartao-gasto">
           <span>Cota em {ano}</span>
           <strong>{total ? moeda.format(total) : 'sem gastos'}</strong>

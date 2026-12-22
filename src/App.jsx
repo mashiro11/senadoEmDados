@@ -28,6 +28,8 @@ const valorDeOrdenacao = (s, criterio, ano) => {
 export const ordenar = (lista, criterio, direcao, ano) => {
   const sinal = direcao === 'asc' ? 1 : -1
   return lista.slice().sort((a, b) => {
+    // senadores que não estão mais em exercício ficam no fim do grupo
+    if (!a.ex !== !b.ex) return a.ex ? -1 : 1
     if (criterio === 'nome') return sinal * a.n.localeCompare(b.n, 'pt-BR')
     const d = valorDeOrdenacao(a, criterio, ano) - valorDeOrdenacao(b, criterio, ano)
     return d ? sinal * d : a.n.localeCompare(b.n, 'pt-BR')
@@ -65,7 +67,6 @@ export default function App() {
   }, [])
 
   const [ano, setAno] = useState(null)
-  const [escopo, setEscopo] = useState('exercicio') // exercicio | ano
   const [agrupar, setAgrupar] = useState('uf') // uf | p | todos
   const [criterio, setCriterio] = useState('nome')
   const [direcao, setDirecao] = useState('asc')
@@ -93,9 +94,10 @@ export default function App() {
     if (!indice) return []
     const termo = normalizar(busca.trim())
     return indice.senadores.filter((s) =>
-      (escopo === 'exercicio' ? s.ex : gastoNoAno(s, anoSel) > 0) &&
+      // todos com gastos no ano, mais os em exercício (mesmo sem gastos ainda)
+      (s.ex || gastoNoAno(s, anoSel) > 0) &&
       (!termo || normalizar(`${s.n} ${s.nc || ''}`).includes(termo)))
-  }, [indice, escopo, anoSel, busca])
+  }, [indice, anoSel, busca])
 
   const grupos = useMemo(() => {
     if (agrupar === 'todos') return [{ chave: 'todos', titulo: 'Todos os senadores', lista }]
@@ -135,7 +137,7 @@ export default function App() {
   }
 
   const ordenarLista = (l) => ordenar(l, criterio, direcao, anoSel)
-  const escopoTexto = escopo === 'exercicio' ? 'senadores em exercício' : `senadores com gastos em ${anoSel}`
+  const escopoTexto = `senadores com gastos em ${anoSel}`
 
   return (
     <FonteContext.Provider value={fonte}>
@@ -155,24 +157,11 @@ export default function App() {
 
       <MandatoSenado indice={indice} />
 
-      <section className="painel controles" aria-label="Opções">
-        <div className="controles-linha">
-          <label className="controle">
-            <span>Ano dos gastos</span>
-            <select value={anoSel || ''} onChange={(e) => escolherAno(Number(e.target.value))}>
-              {anos.slice().reverse().map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </label>
-          <Segmentado rotulo="Quais senadores" valor={escopo} onChange={setEscopo}
-            opcoes={[['exercicio', 'Em exercício'], ['ano', `Todos com gastos em ${anoSel}`]]} />
-        </div>
-      </section>
-
       {aoVivo && <AvisoApi fonte={fonte} ano={anoSel} />}
 
       <MesaDiretora indice={indice} ano={anoSel} onAbrir={abrir} />
 
-      <ResumoGeral indice={indice} lista={lista} ano={anoSel} escopoTexto={escopoTexto} onAbrir={abrir} />
+      <ResumoGeral indice={indice} lista={lista} ano={anoSel} anosDisponiveis={anos} onAno={escolherAno} escopoTexto={escopoTexto} onAbrir={abrir} />
 
       <VerbaGabinete indice={indice} onAbrir={abrir} />
 
@@ -204,7 +193,6 @@ export default function App() {
           <Segmentado rotulo="Direção" valor={direcao} onChange={setDirecao}
             opcoes={[['desc', criterio === 'nome' ? 'Z-A' : 'Maior primeiro'], ['asc', criterio === 'nome' ? 'A-Z' : 'Menor primeiro']]} />
         </div>
-        <div className="nota">{lista.length} {escopoTexto}{busca ? ' encontrados' : ''} · soma dos gastos em {anoSel}: {moeda.format(lista.reduce((a, s) => a + gastoNoAno(s, anoSel), 0))}</div>
       </section>
 
       <section aria-label="Senadores">

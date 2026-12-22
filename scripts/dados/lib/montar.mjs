@@ -407,13 +407,43 @@ export const montarMesa = (mesaJson) => {
 
 const anoDeInicio = (leg) => 2023 + 4 * (Number(leg) - 57) // 57ª: 2023; cada uma dura 4 anos
 
+const exerciciosDe = (m) =>
+  arr(m && m.Exercicios && m.Exercicios.Exercicio)
+    .map((e) => ({ inicio: e.DataInicio || '', fim: e.DataFim || '', causa: e.DescricaoCausaAfastamento || '' }))
+    .sort((a, b) => a.inicio.localeCompare(b.inicio))
+
 /**
  * @param historicoJson resposta de /senador/lista/legislatura/40/<atual>.json
- * @returns Map codigo -> [{ inicio, fim, uf, titular }] (mais antigo primeiro)
+ * @returns Map codigo -> [{ inicio, fim, uf, titular, participacao?, deTitular?, exercicios?, afastamentosDoTitular? }]
+ *   Para mandatos de suplente: `deTitular` = { id, nome } do senador substituído, os períodos em que o
+ *   suplente exerceu o mandato (com o motivo do fim de cada um) e os afastamentos do titular nesse mandato.
  */
 export const montarMandatos = (historicoJson) => {
   const lista = arr(historicoJson && historicoJson.ListaParlamentarLegislatura && historicoJson.ListaParlamentarLegislatura.Parlamentares
     && historicoJson.ListaParlamentarLegislatura.Parlamentares.Parlamentar)
+
+  // mandato do titular, pelo código do mandato (para achar os afastamentos dele)
+  const mandatoDoTitular = new Map()
+  for (const p of lista) {
+    for (const m of arr(p.Mandatos && p.Mandatos.Mandato)) {
+      if (/^Titular/i.test(m.DescricaoParticipacao || '') && m.CodigoMandato) mandatoDoTitular.set(String(m.CodigoMandato), m)
+    }
+  }
+
+  // períodos em que suplentes exerceram cada mandato (para mostrar quem substituiu o titular)
+  const suplentesDoMandato = new Map()
+  for (const p of lista) {
+    const ident = p.IdentificacaoParlamentar || {}
+    for (const m of arr(p.Mandatos && p.Mandatos.Mandato)) {
+      if (/^Titular/i.test(m.DescricaoParticipacao || '') || !m.CodigoMandato) continue
+      const k = String(m.CodigoMandato)
+      if (!suplentesDoMandato.has(k)) suplentesDoMandato.set(k, [])
+      for (const e of exerciciosDe(m)) {
+        suplentesDoMandato.get(k).push({ id: String(ident.CodigoParlamentar || ''), nome: ident.NomeParlamentar || '', participacao: m.DescricaoParticipacao || 'Suplente', ...e })
+      }
+    }
+  }
+
   const porSenador = new Map()
   for (const p of lista) {
     const id = String((p.IdentificacaoParlamentar || {}).CodigoParlamentar || '')
@@ -424,9 +454,21 @@ export const montarMandatos = (historicoJson) => {
       if (!leg1) continue
       const leg2 = (m.SegundaLegislaturaDoMandato && m.SegundaLegislaturaDoMandato.NumeroLegislatura) || leg1
       const inicio = anoDeInicio(leg1)
-      vistos.set(m.CodigoMandato || `${leg1}-${m.UfParlamentar}`, {
-        inicio, fim: anoDeInicio(leg2) + 4, uf: m.UfParlamentar || '', titular: /^Titular/i.test(m.DescricaoParticipacao || ''),
-      })
+      const titular = /^Titular/i.test(m.DescricaoParticipacao || '')
+      const mandato = { inicio, fim: anoDeInicio(leg2) + 4, uf: m.UfParlamentar || '', titular }
+      mandato.exercicios = exerciciosDe(m)
+      if (titular) {
+        mandato.substitutos = (m.CodigoMandato && suplentesDoMandato.get(String(m.CodigoMandato)) || [])
+          .slice().sort((a, b) => a.inicio.localeCompare(b.inicio))
+      } else {
+        mandato.participacao = m.DescricaoParticipacao || 'Suplente'
+        if (m.Titular && m.Titular.CodigoParlamentar) {
+          mandato.deTitular = { id: String(m.Titular.CodigoParlamentar), nome: m.Titular.NomeParlamentar || '' }
+        }
+        const mt = m.CodigoMandato && mandatoDoTitular.get(String(m.CodigoMandato))
+        mandato.afastamentosDoTitular = exerciciosDe(mt).filter((e) => e.fim && e.causa)
+      }
+      vistos.set(m.CodigoMandato || `${leg1}-${m.UfParlamentar}`, mandato)
     }
     const mandatos = [...vistos.values()].sort((a, b) => a.inicio - b.inicio)
     if (mandatos.length) porSenador.set(id, mandatos)
@@ -604,7 +646,16 @@ export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], 
       g,
       vt: vot.length ? { ...resumirVotos(vot), anos: anosVotos } : undefined,
       // mandatos: [[ano de início, ano de fim, UF, 1 = titular / 0 = suplente], ...]
-      md: mandatos.has(s.id) ? mandatos.get(s.id).map((m) => [m.inicio, m.fim, m.uf, m.titular ? 1 : 0]) : undefined,
+      // suplente: 5º item = { p: "1º Suplente", t: [código, nome do titular], ex: [[início, fim, motivo]], at: [[data, motivo]] }
+      md: mandatos.has(s.id) ? mandatos.get(s.id).map((m) => (m.titular ? [m.inicio, m.fim, m.uf, 1, ...(m.exercicios.length || m.substitutos.length ? [{
+        ex: m.exercicios.map((e) => [e.inicio, e.fim, e.causa]),
+        sb: m.substitutos.length ? m.substitutos.map((e) => [e.id, e.nome, e.participacao, e.inicio, e.fim, e.causa]) : undefined,
+      }] : [])] : [m.inicio, m.fim, m.uf, 0, {
+        p: m.participacao,
+        t: m.deTitular ? [m.deTitular.id, m.deTitular.nome] : undefined,
+        ex: (m.exercicios || []).map((e) => [e.inicio, e.fim, e.causa]),
+        at: (m.afastamentosDoTitular || []).map((e) => [e.fim, e.causa]),
+      }])) : undefined,
       as: assessores.has(s.id) ? assessores.get(s.id).resumo : undefined,
       mt: mat && mat.resumo.total ? mat.resumo : undefined,
     })

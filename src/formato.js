@@ -141,5 +141,5 @@ export const resumoMandatos = (md) => {
   const titular = md.filter((m) => m[3]).length
   return { titular, suplente: md.length - titular, total: md.length }
 }
-export const textoMandatos = (md) =>
-  (md || []).map(([i, f, uf, t]) => `${i}–${f}${uf ? ` (${uf})` : ''}${t ? '' : ' como suplente'}`).join(', ')
+export const textoMandatos = (md, { marcarSuplente = true } = {}) =>
+  (md || []).map(([i, f, uf, t]) => `${i}–${f}${uf ? ` (${uf})` : ''}${t || !marcarSuplente ? '' : ' como suplente'}`).join(', ')
