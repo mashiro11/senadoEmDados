@@ -2,6 +2,8 @@
 // gabinete pode gastar com eles por mês, segundo o Regulamento Administrativo do Senado.
 import { useMemo } from 'react'
 import { moeda } from '../formato.js'
+import { HistoricoComDocumento } from './Historico.jsx'
+import { HISTORICO_GABINETE } from '../historico.js'
 import { CARGOS, LIMITE_COMISSIONADOS, REFERENCIA, URL_REGULAMENTO, URL_TABELA, valorCargo, verbaGabinete } from '../gabinete.js'
 
 export default function VerbaGabinete({ indice, onAbrir }) {
@@ -43,6 +45,21 @@ export default function VerbaGabinete({ indice, onAbrir }) {
           {atual.acima > 0 && ` ${atual.acima} ${atual.acima === 1 ? 'senador aparece' : 'senadores aparecem'} com mais de ${LIMITE_COMISSIONADOS} comissionados nesta contagem, que soma gabinete e escritórios de apoio pela lotação informada pelo Senado (cargos na Mesa e em lideranças têm estrutura própria, à parte).`}
         </p>
       )}
+
+      <HistoricoComDocumento
+        titulo="Histórico da verba de gabinete (por mês)"
+        rotuloValor="verba mensal de gabinete"
+        pontos={HISTORICO_GABINETE.map((p) => ({ ...p, valor: p.mensal }))}
+        detalhe={(p, ant) => (
+          <div>
+            <strong>{moeda.format(p.mensal)}</strong> por mês para os 12 cargos da estrutura básica
+            {ant && <> ({p.mensal >= ant.mensal ? '+' : ''}{((p.mensal / ant.mensal - 1) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</>}:
+            Assessor Parlamentar {moeda.format(p.cargos['SF-02'])}, Secretário Parlamentar {moeda.format(p.cargos['SF-01'])},
+            Motorista {moeda.format(p.cargos['AP-04'])}.
+          </div>
+        )}
+        nota="Calculado com a estrutura básica atual (5 Assessores, 6 Secretários e 1 Motorista) e a remuneração de cada cargo em cada tabela do Senado; funções comissionadas de servidores efetivos à parte."
+      />
 
       <details className="legenda-detalhes">
         <summary>Como o valor é calculado</summary>

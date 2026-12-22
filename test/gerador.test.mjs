@@ -326,3 +326,26 @@ test('exercício: saída, linha do tempo do titular e período da suplência', a
   assert.deepEqual(periodoDaSuplencia({ ex: [['2023-02-02', '2024-01-31', 'x'], ['2026-10-06', '', '']] }),
     { inicio: '2023-02-02', fim: null, causa: '' })
 })
+
+test('histórico da cota e da verba de gabinete', async () => {
+  const { TABELA_2011, HISTORICO_COTA, HISTORICO_GABINETE, anoDecimal } = await import('../src/historico.js')
+  const { TABELA_2023, TABELA_2025, cotaMensal } = await import('../src/cota.js')
+  const { verbaGabinete } = await import('../src/gabinete.js')
+  // a tabela do ATC 2/2023 é a de 2011 com +6%
+  for (const uf of Object.keys(TABELA_2023)) assert.equal(Math.round(TABELA_2011[uf] * 106) / 100, TABELA_2023[uf], uf)
+  // pontos em ordem e coerentes com a cota mês a mês
+  const datas = HISTORICO_COTA.map((p) => p.data)
+  assert.deepEqual(datas, [...datas].sort())
+  assert.equal(HISTORICO_COTA.at(-1).tabela, TABELA_2025)
+  assert.equal(HISTORICO_COTA.at(-1).media, 46402.62)
+  assert.deepEqual(HISTORICO_COTA.at(-1).menor, ['DF', 36582.46])
+  assert.deepEqual(HISTORICO_COTA.at(-1).maior, ['AM', 52798.82])
+  assert.equal(HISTORICO_COTA[3].tabela.AC, cotaMensal('AC', 2025, 2))
+  assert.equal(HISTORICO_COTA[2].tabela.AC, cotaMensal('AC', 2024, 6))
+  // verba de gabinete: o último ponto é o valor atual
+  assert.equal(HISTORICO_GABINETE.at(-1).mensal, verbaGabinete().mensal)
+  assert.equal(HISTORICO_GABINETE[0].mensal, 187256.38)
+  assert.equal(HISTORICO_GABINETE.find((p) => p.data === '2019-01-01').mensal, 227172.21)
+  for (let i = 1; i < HISTORICO_GABINETE.length; i++) assert.ok(HISTORICO_GABINETE[i].mensal > HISTORICO_GABINETE[i - 1].mensal)
+  assert.ok(Math.abs(anoDecimal('2016-07-01') - 2016.5) < 0.01)
+})

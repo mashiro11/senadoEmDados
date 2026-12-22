@@ -294,3 +294,14 @@ code { background: #ecebe6; padding: 1px 5px; border-radius: 4px; }
 .linha-exercicio li.substituto { color: #6b4aa8; }
 .linha-exercicio .quando { font-variant-numeric: tabular-nums; font-weight: 600; }
 .selo-suplencia { background: #fff; color: var(--cor); font-weight: 600; }
+
+/* Histórico de valores (cota e verba de gabinete) */
+.historico { margin: 14px 0 6px; }
+.historico h3 { text-align: center; }
+.grafico-degraus { width: 100%; max-width: 760px; display: block; margin: 0 auto; }
+.grafico-degraus .eixo { font-size: 11px; fill: #6b7280; }
+.ponto-historico { cursor: pointer; }
+.ponto-historico:focus { outline: none; }
+.ponto-historico:focus circle:last-of-type { stroke-width: 4; }
+.historico-doc { max-width: 760px; margin: 6px auto 0; padding: 8px 12px; border-left: 4px solid #1d4f9e; background: #f3f6fb; border-radius: 4px; font-size: 13px; line-height: 1.5; text-align: left; }
+.historico-doc-cab { font-size: 14px; }

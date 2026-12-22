@@ -46,6 +46,10 @@ sem servidor nem banco de dados.
 - **Suplentes**: o cartão indica de quem o senador é suplente; a tela de detalhes mostra o titular substituído
   (com link), por que ele deixou o exercício (licença, renúncia, falecimento...) e os períodos em que o suplente
   exerceu o mandato, com a data de início e de término da suplência, a partir do histórico de mandatos da API legislativa.
+- **Histórico de valores**: gráficos do valor da cota (média, menor e maior valor estadual, desde a criação da CEAPS
+  em 2011) e da verba de gabinete (desde dez/2015); cada ponto abre o ato ou a lei que fixou o valor (`src/historico.js`).
+- **Cota por cadeira**: a CEAPS é da cadeira (o titular não a usa enquanto o suplente exerce o mandato), por isso o
+  resumo explica quantas pessoas receberam reembolsos no ano e calcula a média sobre as 81 cadeiras.
 - **Exercício do mandato**: senadores fora de exercício mostram quando e por que saíram; titulares que se afastaram e
   voltaram têm a linha do tempo do mandato, com os períodos em que exerceram e os suplentes que os substituíram.
 - **Cartão do senador**: quantos mandatos para os quais foi eleito (histórico desde 1955) e quantos assessores tem.
