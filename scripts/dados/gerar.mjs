@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { Fontes, resumirEstatisticas } from './lib/fontes.mjs'
 import { decodificar } from './lib/csv.mjs'
 import {
-  montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, PRIMEIRA_LEGISLATURA,
+  montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, montarMandatos, montarAssessores, PRIMEIRA_LEGISLATURA,
 } from './lib/montar.mjs'
 import { emParalelo, legislaturaDaData, anosDaLegislatura, log } from './lib/util.mjs'
 import { escreverJSON } from './lib/arquivos.mjs'
@@ -73,6 +73,10 @@ const main = async () => {
   const senadores = montarSenadores(atualJson, legJson, legAtual)
   const mesa = montarMesa(await fontes.mesa())
   if (!mesa.length) problemas.push('Mesa Diretora: composição não obtida')
+  const mandatos = montarMandatos(await fontes.historico(legAtual))
+  if (!mandatos.size) problemas.push('Mandatos: histórico não obtido')
+  const assessores = montarAssessores(await fontes.servidores(), await fontes.remuneracoes(agora), senadores, problemas)
+  log(`Mandatos: ${mandatos.size} senadores · assessores: ${[...assessores.values()].reduce((a, x) => a + x.lista.length, 0)} em ${assessores.size} gabinetes`)
   log(`Senadores: ${senadores.size} (${[...senadores.values()].filter((s) => s.emExercicio).length} em exercício)`)
 
   // Teste rápido: só alguns senadores em exercício
@@ -114,7 +118,7 @@ const main = async () => {
   // 5. Arquivos do site ------------------------------------------------------------------
   const geradoEm = new Date().toISOString()
   if (escolhidos) for (const id of [...senadores.keys()]) if (!escolhidos.has(id)) senadores.delete(id)
-  const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, legAtual, geradoEm })
+  const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, mandatos, assessores, legAtual, geradoEm })
   if (!indice.senadores.length) throw new Error('Nenhum senador com dados: nada foi gerado.')
 
   const saida = op.saida
@@ -122,8 +126,8 @@ const main = async () => {
   fs.mkdirSync(saida, { recursive: true })
   for (const item of fs.readdirSync(saida)) fs.rmSync(path.join(saida, item), { recursive: true, force: true })
   const ids = new Set(indice.senadores.map((s) => s.id))
-  const tam = { despesas: 0, votos: 0, votacoes: 0, materias: 0, indice: 0 }
-  const conta = { despesas: 0, votos: 0, votacoes: 0, materias: 0 }
+  const tam = { despesas: 0, votos: 0, votacoes: 0, materias: 0, assessores: 0, indice: 0 }
+  const conta = { despesas: 0, votos: 0, votacoes: 0, materias: 0, assessores: 0 }
 
   for (const [id, porAno] of ceaps.despesas) {
     if (!ids.has(id)) continue
@@ -148,6 +152,11 @@ const main = async () => {
     tam.materias += escreverJSON(path.join(saida, 'materias', `${id}.json`), m.lista)
     conta.materias++
   }
+  for (const [id, a] of assessores) {
+    if (!ids.has(id)) continue
+    tam.assessores += escreverJSON(path.join(saida, 'assessores', `${id}.json`), { mes: a.mes, lista: a.lista })
+    conta.assessores++
+  }
   tam.indice = escreverJSON(path.join(saida, 'indice.json'), indice)
 
   const bytes = Object.values(tam).reduce((a, b) => a + b, 0)
@@ -158,7 +167,7 @@ const main = async () => {
     legislaturaAtual: legAtual,
     senadores: indice.senadores.length,
     emExercicio: indice.senadores.filter((s) => s.ex).length,
-    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + 2 },
+    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + conta.assessores + 2 },
     bytes: { ...tam, total: bytes },
     siglasVoto: votacoes.siglas,
     downloads: { ...fontes.estatisticas },

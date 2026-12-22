@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { CargoMesa, Foto, Segmentado } from './ui.jsx'
+import { CargoMesa, Foto, Segmentado, SeloMandato } from './ui.jsx'
 import Gastos from './Gastos.jsx'
 import Votacoes from './Votacoes.jsx'
 import Materias from './Materias.jsx'
-import { ESTADOS, pct, presenca } from '../formato.js'
+import Assessores from './Assessores.jsx'
+import { ESTADOS, moeda, pct, presenca, resumoMandatos, textoMandatos } from '../formato.js'
+import { cotaAtual } from '../cota.js'
 
 export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
   const [aba, setAba] = useState('gastos')
@@ -31,7 +33,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           <Foto senador={s} tamanho={88} />
           <div>
             <h2>{s.n}</h2>
-            <CargoMesa senador={s} prefixo />
+            <div className="cartao-selos"><SeloMandato senador={s} longo /><CargoMesa senador={s} prefixo /></div>
             {s.nc && s.nc !== s.n && <div className="fraco">{s.nc}</div>}
             <div className="detalhe-partido">
               {[s.p, s.uf && `${ESTADOS[s.uf] || s.uf}`].filter(Boolean).join(' · ')}
@@ -40,6 +42,19 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
             </div>
             {s.b && <div className="fraco">{s.b}</div>}
             {legs && <div className="fraco">Legislaturas: {legs}</div>}
+            {resumoMandatos(s.md) && (
+              <div className="fraco">
+                {resumoMandatos(s.md).titular
+                  ? <>Eleito para <strong>{resumoMandatos(s.md).titular}</strong> {resumoMandatos(s.md).titular === 1 ? 'mandato' : 'mandatos'}</>
+                  : <>Suplente que assumiu o mandato</>}
+                : {textoMandatos(s.md)}
+              </div>
+            )}
+            {cotaAtual(s.uf) && (
+              <div className="fraco" title="Cota para o Exercício da Atividade Parlamentar (CEAPS), valor vigente para o estado do senador">
+                Cota ({s.uf}): <strong>{moeda.format(cotaAtual(s.uf).mensal)}</strong> por mês · <strong>{moeda.format(cotaAtual(s.uf).anual)}</strong> por ano
+              </div>
+            )}
             <div className="detalhe-links">
               {s.pg && <a href={s.pg} target="_blank" rel="noreferrer">Página no Senado</a>}
               {s.em && <a href={`mailto:${s.em}`}>{s.em}</a>}
@@ -53,12 +68,14 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           ['gastos', 'Gastos da cota'],
           ['votacoes', `Votações${pres != null ? ` (${pct(pres)} de presença)` : ''}`],
           ['materias', `Matérias${s.mt ? ` (${s.mt.total})` : ''}`],
+          ['assessores', `Assessores${s.as ? ` (${s.as.total})` : ''}`],
         ]} />
 
         <div className="detalhe-corpo">
           {aba === 'gastos' && <Gastos senador={s} indice={indice} anoInicial={anoInicial} />}
           {aba === 'votacoes' && <Votacoes senador={s} />}
           {aba === 'materias' && <Materias senador={s} />}
+          {aba === 'assessores' && <Assessores senador={s} />}
         </div>
       </div>
     </div>

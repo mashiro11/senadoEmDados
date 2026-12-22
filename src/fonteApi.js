@@ -12,12 +12,14 @@
 import { decodificar, lerTabela } from '../scripts/dados/lib/csv.mjs'
 import { legislaturaDaData, sleep } from '../scripts/dados/lib/util.mjs'
 import {
-  montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, PRIMEIRA_LEGISLATURA,
+  montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, montarMandatos, montarAssessores, comoLista, PRIMEIRA_LEGISLATURA,
 } from '../scripts/dados/lib/montar.mjs'
 
 const LEGIS = (import.meta.env.VITE_LEGIS_URL || 'https://legis.senado.leg.br/dadosabertos').replace(/\/$/, '')
 const TRANSPARENCIA = (import.meta.env.VITE_CEAPS_URL || `${import.meta.env.BASE_URL}senado-transparencia`).replace(/\/$/, '')
 const urlCeaps = (ano) => `${TRANSPARENCIA}/LAI/verba/despesa_ceaps_${ano}.csv`
+// API administrativa (servidores e remuneração): também sem CORS, passa pelo proxy /senado-adm
+const ADM = (import.meta.env.VITE_ADM_URL || `${import.meta.env.BASE_URL}senado-adm`).replace(/\/$/, '')
 
 export const PRIMEIRO_ANO_CEAPS = 2008
 export const PRIMEIRO_ANO_VOTACOES = 2007
@@ -55,7 +57,7 @@ export class FonteApi {
     this.agora = new Date()
     this.anoAtual = this.agora.getFullYear()
     this.legAtual = legislaturaDaData(this.agora)
-    this.brutos = { atual: null, leg: null, mesa: null }
+    this.brutos = { atual: null, leg: null, mesa: null, historico: null, servidores: null, remuneracoes: null }
     this.ceaps = {} // ano -> tabela lida do CSV
     this.votacoes = {} // ano -> resposta da API
     this.processos = new Map() // id -> resposta da API
@@ -124,9 +126,11 @@ export class FonteApi {
       if (s) materias.set(id, montarMaterias(p, s))
     }
     const mesa = montarMesa(this.brutos.mesa)
-    const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, legAtual: this.legAtual, geradoEm: new Date().toISOString() })
+    const mandatos = montarMandatos(this.brutos.historico)
+    const assessores = this.brutos.servidores ? montarAssessores(this.brutos.servidores, this.brutos.remuneracoes || [], senadores) : new Map()
+    const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, mandatos, assessores, legAtual: this.legAtual, geradoEm: new Date().toISOString() })
     indice.fonte = 'api'
-    this.montado = { ceaps, votacoes, materias }
+    this.montado = { ceaps, votacoes, materias, assessores }
     this.indice = indice
     this.avisar()
   }
@@ -145,6 +149,9 @@ export class FonteApi {
       this.carregarAnoCeaps(this.anoAtual).catch(() => (this.ceapsErro ? null : this.carregarAnoCeaps(this.anoAtual - 1).catch(() => null))),
       this.carregarAnoVotacoes(this.anoAtual).catch(() => null),
     ])
+    // Em segundo plano: histórico de mandatos e lista de servidores (contagem de assessores)
+    this.carregarHistorico().catch(() => null)
+    this.carregarServidores().catch(() => null)
     return this.indice
   }
 
@@ -188,6 +195,38 @@ export class FonteApi {
     this.ceapsErro = null
     this.avisar()
     return this.carregarAnoCeaps(this.anoAtual).catch(() => this.carregarAnoCeaps(this.anoAtual - 1)).catch(() => null)
+  }
+
+  carregarHistorico() {
+    if (this.brutos.historico) return Promise.resolve()
+    return this.umaVez('historico', 'histórico de mandatos', async () => {
+      this.brutos.historico = await obter(`${LEGIS}/senador/lista/legislatura/40/${this.legAtual}.json`)
+    })
+  }
+
+  carregarServidores() {
+    if (this.brutos.servidores) return Promise.resolve()
+    return this.umaVez('servidores', 'lista de assessores', async () => {
+      const j = await obter(`${ADM}/api/v1/servidores/servidores/ativos`)
+      if (!comoLista(j).length) throw new Error('lista vazia (proxy /senado-adm ausente?)')
+      this.brutos.servidores = j
+    })
+  }
+
+  /** Remuneração do mês mais recente publicado (tenta o mês atual e os três anteriores). */
+  carregarRemuneracoes() {
+    if (this.brutos.remuneracoes) return Promise.resolve()
+    return this.umaVez('remuneracoes', 'remuneração dos assessores', async () => {
+      for (let k = 0; k < 4; k++) {
+        const d = new Date(this.agora.getFullYear(), this.agora.getMonth() - k, 1)
+        const j = await obter(`${ADM}/api/v1/servidores/remuneracoes/${d.getFullYear()}/${d.getMonth() + 1}`, { tentativas: 1 }).catch(() => null)
+        if (comoLista(j).length) {
+          this.brutos.remuneracoes = j
+          return
+        }
+      }
+      throw new Error('remuneração não encontrada nos últimos 4 meses')
+    })
   }
 
   carregarAnoVotacoes(ano) {
@@ -236,6 +275,12 @@ export class FonteApi {
       await this.carregarMaterias(m[1])
       const mt = this.montado.materias.get(m[1])
       return mt ? mt.lista : []
+    }
+    if ((m = /^assessores\/([^/]+)\.json$/.exec(caminho))) {
+      await this.carregarServidores()
+      await this.carregarRemuneracoes().catch(() => null) // sem remuneração, a lista sai sem valores
+      const a = this.montado.assessores.get(m[1])
+      return a ? { mes: a.mes, lista: a.lista } : { mes: '', lista: [] }
     }
     if (caminho === 'indice.json') return this.indice
     if (caminho === 'meta.json') return null

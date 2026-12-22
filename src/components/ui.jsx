@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useFonte } from '../dados.js'
 import { corCategoria, moeda, rotuloCategoria, pct } from '../formato.js'
+import { corDaLegislatura, mandatoAtual } from '../mandato.js'
 
 /** Botões de escolha única (quebram linha em telas estreitas). */
 export const Segmentado = ({ rotulo, opcoes, valor, onChange }) => (
@@ -42,19 +43,48 @@ export const LegendaCategorias = ({ categorias, usadas }) => (
   </ul>
 )
 
-/** Barras verticais simples (gastos por ano ou por mês). */
-export const Colunas = ({ itens, selecionado, onSelect, formatar = (v) => moeda.format(v), cor = '#1d4f9e' }) => {
+/**
+ * Colunas verticais (gastos por ano ou por mês). Com `partes` em cada item
+ * ([[indiceCategoria, valor], ...]) e `categorias`, cada coluna é dividida por categoria,
+ * nas mesmas cores das barras horizontais; o detalhe aparece ao passar o mouse.
+ */
+export const Colunas = ({ itens, selecionado, onSelect, categorias, denso = false, formatar = (v) => moeda.format(v), cor = '#1d4f9e' }) => {
   const max = Math.max(...itens.map((i) => i.valor), 1)
+  const dica = (i) => {
+    const linhas = [`${i.dica || i.rotulo}: ${formatar(i.valor)}`]
+    if (i.partes && categorias) {
+      for (const [c, v] of i.partes.slice().sort((a, b) => b[1] - a[1])) {
+        if (v) linhas.push(`${rotuloCategoria(categorias[c])}: ${formatar(v)} (${pct(v / (i.valor || 1))})`)
+      }
+    }
+    return linhas.join('\n')
+  }
   return (
-    <div className="colunas" role={onSelect ? 'listbox' : undefined}>
-      {itens.map((i) => (
-        <button type="button" key={i.chave} className={`coluna${i.chave === selecionado ? ' ativa' : ''}`}
-          onClick={onSelect ? () => onSelect(i.chave) : undefined} disabled={!onSelect}
-          title={`${i.rotulo}: ${formatar(i.valor)}`} aria-selected={i.chave === selecionado}>
-          <span className="coluna-area"><span className="coluna-barra" style={{ height: `${(i.valor / max) * 100}%`, background: cor }} /></span>
-          <span className="coluna-rotulo">{i.rotulo}</span>
-        </button>
-      ))}
+    <div className={`colunas${selecionado != null && itens.some((i) => i.chave === selecionado) ? ' com-selecao' : ''}${denso ? ' densas' : ''}`}
+      role={onSelect ? 'listbox' : undefined}>
+      {itens.map((i) => {
+        const altura = `${(Math.max(i.valor, 0) / max) * 100}%`
+        const positivas = (i.partes || []).filter(([, v]) => v > 0).sort((a, b) => a[0] - b[0])
+        const somaPositivas = positivas.reduce((a, [, v]) => a + v, 0)
+        return (
+          <button type="button" key={i.chave} className={`coluna${i.chave === selecionado ? ' ativa' : ''}`}
+            onClick={onSelect ? () => onSelect(i.chave) : undefined} disabled={!onSelect}
+            title={dica(i)} aria-selected={i.chave === selecionado}>
+            <span className="coluna-area">
+              {positivas.length && categorias ? (
+                <span className="coluna-barra coluna-empilhada" style={{ height: altura }}>
+                  {positivas.map(([c, v]) => (
+                    <span key={c} style={{ height: `${(v / somaPositivas) * 100}%`, background: corCategoria(c) }} />
+                  ))}
+                </span>
+              ) : (
+                <span className="coluna-barra" style={{ height: altura, background: cor }} />
+              )}
+            </span>
+            <span className="coluna-rotulo">{i.rotulo}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -108,6 +138,25 @@ export const CargoMesa = ({ senador, prefixo = false }) => {
   return (
     <span className={`cargo-mesa${suplente ? ' cargo-mesa-suplente' : ''}`} title="Cargo atual na Mesa Diretora do Senado Federal">
       {prefixo ? `Mesa Diretora · ${senador.cg}` : senador.cg}
+    </span>
+  )
+}
+
+/**
+ * Selo do mandato atual (ou do último), na cor da legislatura em que começou.
+ * Compacto (cartão): "57ª · 2023–2031"; longo (tela do senador): "Mandato 2023–2031 · iniciado na 57ª legislatura".
+ */
+export const SeloMandato = ({ senador, longo = false }) => {
+  const m = mandatoAtual(senador.md)
+  if (!m) return null
+  const cor = corDaLegislatura(m.leg)
+  const quando = `${m.inicio}–${m.fim}`
+  const titulo = `${m.atual ? 'Mandato atual' : 'Último mandato'}: ${m.inicio} a ${m.fim}, iniciado na ${m.leg}ª legislatura (eleição de ${m.inicio - 1})${m.titular ? '' : ', como suplente'}`
+  return (
+    <span className={`selo-mandato${m.atual ? '' : ' encerrado'}`} style={{ '--cor': cor }} title={titulo}>
+      {longo
+        ? <>{m.atual ? 'Mandato' : 'Último mandato'} {quando} · iniciado na {m.leg}ª legislatura{m.titular ? '' : ' · suplente'}</>
+        : <>{m.leg}ª · {quando}{m.titular ? '' : ' · supl.'}</>}
     </span>
   )
 }

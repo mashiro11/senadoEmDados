@@ -402,10 +402,170 @@ export const montarMesa = (mesaJson) => {
 }
 
 // -----------------------------------------------------------------------------------------
+// Mandatos (histórico desde a 40ª legislatura, 1955)
+// -----------------------------------------------------------------------------------------
+
+const anoDeInicio = (leg) => 2023 + 4 * (Number(leg) - 57) // 57ª: 2023; cada uma dura 4 anos
+
+/**
+ * @param historicoJson resposta de /senador/lista/legislatura/40/<atual>.json
+ * @returns Map codigo -> [{ inicio, fim, uf, titular }] (mais antigo primeiro)
+ */
+export const montarMandatos = (historicoJson) => {
+  const lista = arr(historicoJson && historicoJson.ListaParlamentarLegislatura && historicoJson.ListaParlamentarLegislatura.Parlamentares
+    && historicoJson.ListaParlamentarLegislatura.Parlamentares.Parlamentar)
+  const porSenador = new Map()
+  for (const p of lista) {
+    const id = String((p.IdentificacaoParlamentar || {}).CodigoParlamentar || '')
+    if (!id) continue
+    const vistos = new Map()
+    for (const m of arr(p.Mandatos && p.Mandatos.Mandato)) {
+      const leg1 = m.PrimeiraLegislaturaDoMandato && m.PrimeiraLegislaturaDoMandato.NumeroLegislatura
+      if (!leg1) continue
+      const leg2 = (m.SegundaLegislaturaDoMandato && m.SegundaLegislaturaDoMandato.NumeroLegislatura) || leg1
+      const inicio = anoDeInicio(leg1)
+      vistos.set(m.CodigoMandato || `${leg1}-${m.UfParlamentar}`, {
+        inicio, fim: anoDeInicio(leg2) + 4, uf: m.UfParlamentar || '', titular: /^Titular/i.test(m.DescricaoParticipacao || ''),
+      })
+    }
+    const mandatos = [...vistos.values()].sort((a, b) => a.inicio - b.inicio)
+    if (mandatos.length) porSenador.set(id, mandatos)
+  }
+  return porSenador
+}
+
+// -----------------------------------------------------------------------------------------
+// Assessores (servidores lotados no gabinete e nos escritórios de apoio de cada senador)
+// -----------------------------------------------------------------------------------------
+
+const PALAVRAS_IGNORADAS = new Set(['DO', 'DA', 'DE', 'DOS', 'DAS', 'E', 'SEN', 'SENADOR', 'SENADORA', 'PROF', 'PROFA', 'PROFESSOR', 'PROFESSORA', 'DR', 'DRA'])
+const palavras = (s) => normalizar(s).split(' ').filter((p) => p.length > 1 && !PALAVRAS_IGNORADAS.has(p))
+
+/** "Escritório de Ap. 1 da Sen. Profa. Dorinha Seabra" -> { local: 'escritorio', nome: 'Profa. Dorinha Seabra' } */
+export const lerLotacao = (nomeLotacao) => {
+  const t = String(nomeLotacao || '').replace(/\s+/g, ' ').trim()
+  const m = /^(Gabinete|Escrit[oó]rio)\b.*?\b(?:Senador[a]?|Sen\.)\s+(.+)$/i.exec(t)
+  if (!m) return null
+  return { local: /^Gab/i.test(m[1]) ? 'gabinete' : 'escritorio', nome: m[2].trim() }
+}
+
+/** A API administrativa devolve listas puras ou { data: [...] }. */
+export const comoLista = (x) => (Array.isArray(x) ? x : x && Array.isArray(x.data) ? x.data : x && Array.isArray(x.content) ? x.content : [])
+
+const somaBR = (...vals) => centavos(vals.reduce((a, v) => a + numeroBR(v), 0))
+
+/** Valores pagos a um servidor no mês (soma das folhas normal e suplementar). */
+const valoresDoMes = (linhas) => {
+  let bruto = 0, liquido = 0, auxilios = 0, descontos = 0
+  for (const r of linhas) {
+    bruto += somaBR(r.remuneracao_basica, r.vantagens_pessoais, r.funcao_comissionada, r.gratificacao_natalina,
+      r.horas_extras, r.outras_eventuais, r.abono_permanencia, r.reversao_teto_constitucional)
+    descontos += somaBR(r.previdencia, r.imposto_renda, r.faltas)
+    auxilios += somaBR(r.auxilios, r.vantagens_indenizatorias, r.diarias)
+    liquido += numeroBR(r.remuneracao_liquida)
+  }
+  return { bruto: centavos(bruto), descontos: centavos(descontos), auxilios: centavos(auxilios), liquido: centavos(liquido) }
+}
+
+/**
+ * @param servidores     /api/v1/servidores/servidores/ativos (Transparência do Senado)
+ * @param remuneracoes   /api/v1/servidores/remuneracoes/<ano>/<mes>
+ * @param senadores      Map de montarSenadores (só os em exercício têm gabinete)
+ * @returns Map codigo -> { mes: 'AAAA-MM', lista: [...], resumo }
+ *
+ * O código ("sequencial") de um servidor muda entre as duas listas, então a remuneração é
+ * associada pelo nome; nomes repetidos (homônimos) ficam sem valor, para não atribuir o
+ * salário de outra pessoa.
+ */
+export const montarAssessores = (servidores, remuneracoes, senadores, problemas = []) => {
+  const candidatos = [...senadores.values()].filter((s) => s.emExercicio)
+  const cacheLotacao = new Map()
+  const senadorDaLotacao = (nome) => {
+    if (cacheLotacao.has(nome)) return cacheLotacao.get(nome)
+    const pal = new Set(palavras(nome))
+    let melhor = null
+    let pontos = 0
+    for (const s of candidatos) {
+      const ps = palavras(s.nome)
+      const comuns = ps.filter((p) => pal.has(p)).length
+      // todas as palavras do nome parlamentar, ou pelo menos duas em comum
+      const ok = comuns === ps.length || comuns >= 2
+      if (ok && comuns > pontos) {
+        melhor = s
+        pontos = comuns
+      }
+    }
+    cacheLotacao.set(nome, melhor)
+    return melhor
+  }
+
+  const porNome = new Map()
+  let mes = ''
+  for (const r of comoLista(remuneracoes)) {
+    const k = normalizar(r.nome)
+    if (!porNome.has(k)) porNome.set(k, [])
+    porNome.get(k).push(r)
+    if (r.ano && r.mes) mes = `${r.ano}-${String(r.mes).padStart(2, '0')}`
+  }
+  const quantosComNome = new Map()
+  for (const x of comoLista(servidores)) quantosComNome.set(normalizar(x.nome), (quantosComNome.get(normalizar(x.nome)) || 0) + 1)
+
+  const porSenador = new Map()
+  const naoAssociadas = new Set()
+  for (const x of comoLista(servidores)) {
+    const lot = lerLotacao(x.lotacao && x.lotacao.nome)
+    if (!lot) continue
+    if (/^PARLAMENTAR/i.test(x.vinculo || '')) continue // o próprio senador, lotado no gabinete (não é assessor)
+    const s = senadorDaLotacao(lot.nome)
+    if (!s) {
+      naoAssociadas.add(x.lotacao.nome.trim())
+      continue
+    }
+    const k = normalizar(x.nome)
+    const linhas = porNome.get(k) || []
+    const homonimo = quantosComNome.get(k) > 1 || new Set(linhas.map((r) => r.sequencial)).size > 1
+    if (!porSenador.has(s.id)) porSenador.set(s.id, [])
+    porSenador.get(s.id).push({
+      n: x.nome,
+      c: (x.funcao && x.funcao.nome) || (x.cargo && x.cargo.nome) || '',
+      v: x.vinculo || '',
+      l: lot.local === 'gabinete' ? 'g' : 'e',
+      a: x.ano_admissao || undefined,
+      r: !homonimo && linhas.length ? valoresDoMes(linhas) : undefined,
+      h: homonimo ? 1 : undefined,
+    })
+  }
+  for (const l of naoAssociadas) problemas.push(`Assessores: lotação "${l}" não associada a um senador em exercício`)
+
+  const resultado = new Map()
+  for (const [id, lista] of porSenador) {
+    lista.sort((a, b) => (b.r ? b.r.bruto : -1) - (a.r ? a.r.bruto : -1) || a.n.localeCompare(b.n, 'pt-BR'))
+    const comValor = lista.filter((a) => a.r)
+    resultado.set(id, {
+      mes,
+      lista,
+      resumo: {
+        total: lista.length,
+        gabinete: lista.filter((a) => a.l === 'g').length,
+        escritorio: lista.filter((a) => a.l === 'e').length,
+        bruto: centavos(comValor.reduce((t, a) => t + a.r.bruto, 0)),
+        liquido: centavos(comValor.reduce((t, a) => t + a.r.liquido, 0)),
+        comValor: comValor.length,
+        // comissionados (sem vínculo efetivo): contam para o limite de 50 e para a verba de gabinete
+        comissionados: lista.filter((a) => /COMISSION/i.test(a.v)).length,
+        brutoComissionados: centavos(comValor.filter((a) => /COMISSION/i.test(a.v)).reduce((t, a) => t + a.r.bruto, 0)),
+        mes,
+      },
+    })
+  }
+  return resultado
+}
+
+// -----------------------------------------------------------------------------------------
 // Índice (todos os senadores, com os totais) — o único arquivo lido ao abrir o site
 // -----------------------------------------------------------------------------------------
 
-export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], legAtual, geradoEm }) => {
+export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], mandatos = new Map(), assessores = new Map(), legAtual, geradoEm }) => {
   const naMesa = new Map(mesa.map((m) => [m.id, m]))
   const anosCeaps = new Set()
   const lista = []
@@ -443,6 +603,9 @@ export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], 
       leg: s.legislaturas,
       g,
       vt: vot.length ? { ...resumirVotos(vot), anos: anosVotos } : undefined,
+      // mandatos: [[ano de início, ano de fim, UF, 1 = titular / 0 = suplente], ...]
+      md: mandatos.has(s.id) ? mandatos.get(s.id).map((m) => [m.inicio, m.fim, m.uf, m.titular ? 1 : 0]) : undefined,
+      as: assessores.has(s.id) ? assessores.get(s.id).resumo : undefined,
       mt: mat && mat.resumo.total ? mat.resumo : undefined,
     })
   }

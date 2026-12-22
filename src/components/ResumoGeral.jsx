@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { BarraCategorias, CargoMesa, Colunas, LegendaCategorias } from './ui.jsx'
-import { corCategoria, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
+import { ESTADOS, corCategoria, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
+import { ATO_ATUAL, URL_ATO_ATUAL, URL_ATO_2023, VIGENCIA_ATUAL, cotaAtual, resumoCotaAtual } from '../cota.js'
 
 export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }) {
   const { partes, total, comGasto, top } = useMemo(() => {
@@ -19,10 +20,16 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
   }, [lista, ano])
 
   // Total por ano de todos os senadores (contexto histórico)
-  const porAno = useMemo(() => indice.anosCeaps.map((a) => ({
-    chave: a, rotulo: String(a).slice(2),
-    valor: indice.senadores.reduce((acc, s) => acc + (s.g && s.g[a] ? s.g[a][0] : 0), 0),
-  })), [indice])
+  const porAno = useMemo(() => indice.anosCeaps.map((a) => {
+    const m = new Map()
+    let valor = 0
+    for (const s of indice.senadores) {
+      if (!s.g || !s.g[a]) continue
+      valor += s.g[a][0]
+      for (const [c, v] of s.g[a][1]) m.set(c, (m.get(c) || 0) + v)
+    }
+    return { chave: a, rotulo: String(a).slice(2), valor, partes: [...m.entries()] }
+  }), [indice])
 
   const maxTop = top.length ? top[0].g[ano][0] : 1
 
@@ -43,6 +50,8 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
           {total ? ` (${pct(gastoMesa / total)} do total)` : ''}.
         </p>
       )}
+
+      <ValorDaCota />
 
       <div className="resumo-colunas">
         <div>
@@ -78,7 +87,7 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
 
         <div>
           <h3>Total da cota por ano</h3>
-          <Colunas itens={porAno} selecionado={ano} formatar={(v) => moeda.format(v)} />
+          <Colunas itens={porAno} selecionado={ano} categorias={indice.categorias} formatar={(v) => moeda.format(v)} />
           <p className="nota">Todos os senadores que receberam reembolsos em cada ano (inclusive suplentes em exercício).</p>
         </div>
       </div>
@@ -87,5 +96,61 @@ export default function ResumoGeral({ indice, lista, ano, escopoTexto, onAbrir }
         <LegendaCategorias categorias={indice.categorias} />
       </details>
     </section>
+  )
+}
+
+/** Quanto cada senador pode gastar por mês (e por ano) com a cota, conforme o estado. */
+function ValorDaCota() {
+  const r = resumoCotaAtual()
+  const nome = (uf) => `${ESTADOS[uf] || uf}`
+  return (
+    <div className="cota-valor">
+      <h3>Valor da cota por senador</h3>
+      <div className="numeros">
+        <div>
+          <strong>{moeda.format(r.media)}</strong>
+          <span>por mês, em média · <b>{moeda.format(r.mediaAnual)}</b> por ano</span>
+        </div>
+        <div>
+          <strong>{moeda.format(r.menor[1])}</strong>
+          <span>menor valor mensal ({nome(r.menor[0])}) · <b>{moeda.format(r.menor[1] * 12)}</b> por ano</span>
+        </div>
+        <div>
+          <strong>{moeda.format(r.maior[1])}</strong>
+          <span>maior valor mensal ({nome(r.maior[0])}) · <b>{moeda.format(r.maior[1] * 12)}</b> por ano</span>
+        </div>
+      </div>
+      <p className="nota">
+        O valor mensal varia com o estado do senador (custo das passagens até Brasília) e não se acumula de um ano para o outro.
+        Valores vigentes desde {VIGENCIA_ATUAL} (<a href={URL_ATO_ATUAL} target="_blank" rel="noreferrer">{ATO_ATUAL}</a>);
+        por ano = 12 meses.
+      </p>
+      <details className="legenda-detalhes">
+        <summary>Valor da cota em cada estado</summary>
+        <div className="tabela-rolagem">
+          <table className="tabela tabela-cota">
+            <thead><tr><th>Estado</th><th className="num">Por mês</th><th className="num">Por ano</th></tr></thead>
+            <tbody>
+              {Object.keys(ESTADOS).sort((a, b) => ESTADOS[a].localeCompare(ESTADOS[b], 'pt-BR')).map((uf) => {
+                const c = cotaAtual(uf)
+                return c && (
+                  <tr key={uf}>
+                    <td>{ESTADOS[uf]} <span className="fraco">({uf})</span></td>
+                    <td className="num">{moeda.format(c.mensal)}</td>
+                    <td className="num">{moeda.format(c.anual)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="nota nota-esquerda">
+          O anexo do {ATO_ATUAL} não está publicado em texto no sistema de normas do Senado. Esta tabela aplica à tabela do{' '}
+          <a href={URL_ATO_2023} target="_blank" rel="noreferrer">Ato da Comissão Diretora nº 2/2023</a> os reajustes nele previstos
+          (6% em 2024 e 6,13% em 2025) e, quando maior, adota a cota do deputado federal do mesmo estado, a que o ato de 2025 se refere.
+          O resultado confere com a média, o menor e o maior valor divulgados do ato.
+        </p>
+      </details>
+    </div>
   )
 }

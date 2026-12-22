@@ -8,20 +8,40 @@ sem servidor nem banco de dados.
 
 ## O que o site mostra
 
+- **O mandato no Senado** (topo da página): 8 anos, renovação alternada de 1/3 (27) e 2/3 (54) das 81 cadeiras,
+  com o plenário em semicírculo e a linha do tempo dos grupos. Cada grupo tem uma cor, pela legislatura em que o
+  mandato começou (`src/mandato.js`); a mesma cor aparece no selo e na faixa lateral do cartão de cada senador
+  ("57ª · 2023–2031") e na tela do senador.
 - **Mesa Diretora**: composição atual (titulares e suplentes) com o cargo de cada um, destacado também
   nos cartões, no ranking de gastos e na tela do senador.
-- **Resumo do ano**: total da cota, divisão por categoria, maiores gastos, gasto da Mesa e a série desde 2008.
+- **Resumo do ano**: total da cota, divisão por categoria, maiores gastos, gasto da Mesa e a série desde 2008,
+  além do valor da cota por senador (por mês e por ano: média, menor, maior e a tabela de cada estado).
+  Na tela do senador aparece a cota do seu estado e quanto dela foi usado no ano ou mês filtrado
+  (de 2024 em diante). Tabelas e fontes em `src/cota.js`: a vigente desde 1º/03/2025 (Ato do Presidente
+  nº 8/2025) foi reconstruída a partir do Ato da Comissão Diretora nº 2/2023 e confere com os valores
+  divulgados (média R$ 46.402,62, menor R$ 36.582,46, maior R$ 52.798,82); se o Senado mudar os valores,
+  atualize `TABELA_2025` (ou acrescente uma nova tabela em `cotaMensal`).
 - **Lista de senadores** (em exercício ou todos com gastos no ano), agrupada por estado ou partido,
   com pesquisa e ordenação por gasto total, por categoria, presença nas votações ou projetos apresentados.
 - **Tela do senador** (link direto: `#senador/<código>`):
-  - *Gastos*: total por ano, por categoria, por mês, principais fornecedores e cada despesa (com filtro).
+  - *Gastos*: um único conjunto de filtros (legislatura ou todo o período, ano, mês, categoria,
+    fornecedor) define o total, o gráfico, a divisão por categoria, os principais fornecedores e a
+    lista de despesas. O gráfico é opcional (por ano, por mês ou oculto) e divide cada coluna por
+    categoria; clicar num ano, num mês ou numa categoria ajusta os filtros (clicar de novo desfaz).
     Cada despesa leva à sua página no Portal da Transparência do Senado, com o comprovante digitalizado
     (nota fiscal, recibo, fatura) em PDF a partir de 2020; de 2015 a 2019 há só a página de detalhe;
     antes de 2015 o Senado não publica o detalhe individual. O link é montado a partir do código do
     senador, da categoria, do mês e do `COD_DOCUMENTO` do CSV (id da página = código − 2.000.000);
     ver `linkDespesa` em `src/formato.js`;
   - *Votações*: todos os votos nominais no Plenário desde 2007, por ano, com link para a matéria;
-  - *Matérias*: projetos, PECs e requerimentos de autoria (primeiro autor ou coautoria), com situação.
+  - *Matérias*: projetos, PECs e requerimentos de autoria (primeiro autor ou coautoria), com situação;
+  - *Assessores*: servidores lotados no gabinete e nos escritórios de apoio, com cargo, vínculo e os valores
+    pagos a cada um (bruto, líquido, auxílios) no mês mais recente da folha publicada pelo Senado.
+- **Assessores e verba de gabinete**: quantos assessores um senador pode ter (12 cargos básicos, desmembráveis
+  em até 50 comissionados) e quanto o gabinete pode gastar com eles por mês e por ano, com a comparação com
+  os gabinetes atuais. Valores e fontes em `src/gabinete.js` (Regulamento Administrativo do Senado, Anexo I,
+  e tabela de remuneração dos cargos em comissão); atualize-os quando o Senado publicar uma nova tabela.
+- **Cartão do senador**: quantos mandatos para os quais foi eleito (histórico desde 1955) e quantos assessores tem.
 
 ## Fontes
 
@@ -30,6 +50,8 @@ sem servidor nem banco de dados.
 | Gastos da cota (CEAPS) | `https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_<ano>.csv` (2008 em diante) | diária |
 | Senadores | API legislativa: `/senador/lista/atual` e `/senador/lista/legislatura/53/<atual>?exercicio=S` | diária |
 | Mesa Diretora | API legislativa: `/composicao/mesaSF` | diária |
+| Mandatos (histórico) | API legislativa: `/senador/lista/legislatura/40/<atual>` | diária |
+| Assessores e remuneração | API administrativa: `/api/v1/servidores/servidores/ativos` e `/api/v1/servidores/remuneracoes/<ano>/<mês>` | mensal |
 | Votações nominais e votos | API legislativa: `/votacao?dataInicio=&dataFim=` (2007 em diante) | diária |
 | Matérias | API legislativa: `/processo?codigoParlamentarAutor=<código>` | diária |
 
@@ -58,8 +80,9 @@ npm test              # testes do gerador com amostras reais (scripts/dados/fixt
    baixados ao escolher o ano ou pelos botões "Carregar gastos de todos os anos" / "Carregar votações
    desde 2007", e as matérias de cada senador ao abrir a aba. Um aviso no topo mostra o que já foi carregado.
 
-   A API legislativa aceita chamadas de qualquer site. Os CSVs da cota (Transparência do Senado) não
-   (CORS): o navegador os pede a `/senado-transparencia/...` e o servidor repassa ao Senado. Esse proxy
+   A API legislativa aceita chamadas de qualquer site. Os CSVs da cota (Transparência do Senado) e a
+   API administrativa (assessores) não (CORS): o navegador os pede a `/senado-transparencia/...` e
+   `/senado-adm/...`, e o servidor repassa ao Senado. Esse proxy
    existe no `npm run dev`, no `npm run preview` e no nginx do Docker (`docker/nginx.conf`); no GitHub
    Pages não há proxy, mas lá os dados gerados são publicados.
 
@@ -152,7 +175,11 @@ despesas/<id>/<ano>.json   despesas do senador no ano: { f: [[fornecedor, cnpj]]
 votos/<id>.json            [[ano, idVotacao, voto], ...]
 votacoes/<ano>.json        votações nominais do ano (matéria, ementa, descrição, resultado)
 materias/<id>.json         matérias de autoria do senador
+assessores/<id>.json       { mes, lista: [{ n: nome, c: cargo, v: vínculo, l: 'g'|'e', a: admissão, r: { bruto, liquido, auxilios, descontos } }] }
 ```
+
+A remuneração vem de uma lista em que o código do servidor é diferente do da lista de lotação, então é
+associada pelo nome; quando há mais de um servidor com o mesmo nome, o valor fica em branco (`h: 1`).
 
 Linha de despesa: `[mês, categoria, fornecedor, valor, data, documento, detalhamento, códigoDocumento]`,
 em que `categoria` é a posição em `indice.categorias` e `fornecedor` a posição em `f`.

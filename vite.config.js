@@ -29,6 +29,21 @@ const proxySenado = {
   },
 }
 
+// API administrativa do Senado (servidores e remuneração): também sem CORS
+const proxyAdm = {
+  '/senado-adm': {
+    target: 'https://adm.senado.gov.br/adm-dadosabertos',
+    changeOrigin: true,
+    rewrite: (p) => p.replace(/^\/senado-adm/, ''),
+    secure: false,
+    timeout: 120000,
+    proxyTimeout: 120000,
+    configure: (proxy) => {
+      proxy.on('error', (err, req) => console.error(`[senado-adm] falha ao buscar ${req && req.url}: ${err.code || ''} ${err.message}`))
+    },
+  },
+}
+
 // base relativa: o mesmo build funciona em https://<usuario>.github.io/senadoEmDados/,
 // em outro nome de repositório, num domínio próprio ou no nginx do Docker.
 export default defineConfig({
@@ -36,9 +51,9 @@ export default defineConfig({
   plugins: [react()],
   build: { sourcemap: false },
   server: {
-    proxy: proxySenado,
+    proxy: { ...proxySenado, ...proxyAdm },
     // No Docker, volumes montados do Windows/macOS não avisam quando um arquivo muda
     watch: process.env.VITE_POLLING === 'true' ? { usePolling: true, interval: 1000 } : undefined,
   },
-  preview: { proxy: proxySenado },
+  preview: { proxy: { ...proxySenado, ...proxyAdm } },
 })

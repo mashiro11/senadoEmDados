@@ -133,3 +133,13 @@ export const linkDespesa = ({ senador, categoria, codigo, ano, mes }) => {
     comprovante: ano >= PRIMEIRO_ANO_COMPROVANTE,
   }
 }
+
+// ---------------------------------------------------------------------------------------
+// Mandatos: md = [[início, fim, UF, 1 = titular / 0 = suplente], ...]
+export const resumoMandatos = (md) => {
+  if (!md || !md.length) return null
+  const titular = md.filter((m) => m[3]).length
+  return { titular, suplente: md.length - titular, total: md.length }
+}
+export const textoMandatos = (md) =>
+  (md || []).map(([i, f, uf, t]) => `${i}–${f}${uf ? ` (${uf})` : ''}${t ? '' : ' como suplente'}`).join(', ')

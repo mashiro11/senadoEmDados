@@ -67,6 +67,7 @@ export const carregarDespesas = (id, ano) => carregar(`despesas/${id}/${ano}.jso
 export const carregarVotos = (id) => carregar(`votos/${id}.json`)
 export const carregarVotacoes = (ano) => carregar(`votacoes/${ano}.json`)
 export const carregarMaterias = (id) => carregar(`materias/${id}.json`)
+export const carregarAssessores = (id) => carregar(`assessores/${id}.json`)
 
 /** { modo, api, estado } para os componentes que oferecem "carregar mais" no modo ao vivo. */
 export const FonteContext = createContext({ modo: 'arquivos', api: null, estado: null })

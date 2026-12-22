@@ -7,6 +7,8 @@ import Grupo from './components/Grupo.jsx'
 import Detalhe from './components/Detalhe.jsx'
 import AvisoApi from './components/AvisoApi.jsx'
 import MesaDiretora from './components/MesaDiretora.jsx'
+import VerbaGabinete from './components/VerbaGabinete.jsx'
+import MandatoSenado from './components/MandatoSenado.jsx'
 
 const gastoNoAno = (s, ano) => (s.g && s.g[ano] ? s.g[ano][0] : 0)
 const gastoNaCategoria = (s, ano, c) => {
@@ -151,6 +153,8 @@ export default function App() {
         </p>
       </header>
 
+      <MandatoSenado indice={indice} />
+
       <section className="painel controles" aria-label="Opções">
         <div className="controles-linha">
           <label className="controle">
@@ -169,6 +173,8 @@ export default function App() {
       <MesaDiretora indice={indice} ano={anoSel} onAbrir={abrir} />
 
       <ResumoGeral indice={indice} lista={lista} ano={anoSel} escopoTexto={escopoTexto} onAbrir={abrir} />
+
+      <VerbaGabinete indice={indice} onAbrir={abrir} />
 
       <section className="painel controles" aria-label="Lista de senadores">
         <div className="controles-linha">
@@ -204,7 +210,7 @@ export default function App() {
       <section aria-label="Senadores">
         {grupos.length === 0 && <div className="nota">Nenhum senador encontrado.</div>}
         {grupos.map((g, i) => (
-          <Grupo key={g.chave} grupo={g} par={i % 2 === 1} ano={anoSel} categorias={indice.categorias}
+          <Grupo key={g.chave} grupo={g} par={i % 2 === 1} ano={anoSel} categorias={indice.categorias} porEstado={agrupar === 'uf'}
             ordenarLista={ordenarLista} maxGasto={maxGasto} criterio={criterio} onAbrir={abrir} />
         ))}
       </section>

@@ -11,6 +11,7 @@ import { lerCSV, lerTabela, decodificar } from '../scripts/dados/lib/csv.mjs'
 import { numeroBR, dataISO, normalizar, legislaturaDaData } from '../scripts/dados/lib/util.mjs'
 import {
   montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, rotuloCargoMesa, autorPrincipal, grupoDoVoto,
+  montarMandatos, montarAssessores, lerLotacao,
 } from '../scripts/dados/lib/montar.mjs'
 
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -125,6 +126,9 @@ test('gerar.mjs --offline monta todos os arquivos do site', () => {
   copiar('votacoes.json', 'votacoes/2025.json')
   copiar('processos5672.json', 'processos/5672.json')
   copiar('mesaSF.json', 'senadores/mesa.json')
+  copiar('historico.json', 'senadores/historico.json')
+  copiar('servidores.json', 'assessores/servidores.json')
+  copiar('remuneracoes.json', 'assessores/remuneracoes-2026-10.json')
   const saida = path.join(tmp, 'dados')
   execFileSync(process.execPath, [path.join(raiz, 'scripts/dados/gerar.mjs'), '--offline', '--brutos', brutos, '--saida', saida], { stdio: 'pipe' })
   const indice = JSON.parse(fs.readFileSync(path.join(saida, 'indice.json'), 'utf8'))
@@ -157,4 +161,96 @@ test('link da despesa no Portal da Transparência do Senado', async () => {
   assert.equal(linkDespesa({ senador: '4981', categoria: aluguel, codigo: '491142', ano: 2012, mes: 1 }), null)
   assert.equal(linkDespesa({ senador: 'x-fulano', categoria: aluguel, codigo: '2249003', ano: 2025, mes: 1 }), null)
   assert.equal(linkDespesa({ senador: '5672', categoria: 'Outra coisa', codigo: '2249003', ano: 2025, mes: 1 }), null)
+})
+
+test('valor da cota (CEAPS) por estado', async () => {
+  const { TABELA_2025, cotaMensal, cotaAnual, cotaAtual, resumoCotaAtual } = await import('../src/cota.js')
+  assert.equal(Object.keys(TABELA_2025).length, 27)
+  // números divulgados do Ato do Presidente nº 8/2025
+  const r = resumoCotaAtual()
+  assert.equal(r.media, 46402.62)
+  assert.deepEqual(r.menor, ['DF', 36582.46])
+  assert.deepEqual(r.maior, ['AM', 52798.82])
+  assert.equal(TABELA_2025.AP, 51103.82)
+  // vigências: tabela de 2023, +6% em fev/2024, +6,13% em fev/2025, nova tabela em mar/2025
+  assert.equal(cotaMensal('AM', 2023, 2), null)
+  assert.equal(cotaMensal('AM', 2023, 3), 46933.20)
+  assert.equal(cotaMensal('AM', 2024, 1), 46933.20)
+  assert.equal(cotaMensal('AM', 2024, 2), 49749.19)
+  assert.equal(cotaMensal('AM', 2025, 2), 52798.82)
+  assert.equal(cotaMensal('DF', 2025, 2), 25095.91)
+  assert.equal(cotaMensal('DF', 2025, 3), 36582.46)
+  assert.equal(cotaAnual('AC', 2026), 605115.12)
+  assert.equal(cotaAnual('AC', 2023), null)
+  assert.deepEqual(cotaAtual('SP'), { mensal: 42837.33, anual: 514047.96 })
+  assert.equal(cotaAtual('XX'), null)
+})
+
+test('mandatos: titular e suplente, desde 1955', () => {
+  const md = montarMandatos(json('historico.json'))
+  const ini = (id) => md.get(id).map((m) => `${m.inicio}-${m.fim}${m.titular ? '' : 'S'}`)
+  assert.deepEqual(ini('70'), ['1995-2003', '2003-2011', '2011-2019', '2019-2027']) // Renan Calheiros
+  assert.deepEqual(ini('825'), ['2003-2011', '2011-2019', '2019-2027']) // Paulo Paim
+  assert.deepEqual(ini('5672'), ['2023-2031']) // Alan Rick
+  assert.equal(md.get('70')[0].uf, 'AL')
+  assert.equal(montarMandatos(null).size, 0)
+})
+
+test('assessores: lotação, local e remuneração pelo nome', () => {
+  assert.deepEqual(lerLotacao('Escritório de Ap. 1 da Sen. Profa. Dorinha Seabra'), { local: 'escritorio', nome: 'Profa. Dorinha Seabra' })
+  assert.deepEqual(lerLotacao('Gabinete do Senador Alan Rick'), { local: 'gabinete', nome: 'Alan Rick' })
+  assert.equal(lerLotacao('Serviço de Multimídia'), null)
+
+  const senadores = montarSenadores(json('atual.json'), json('leg.json'), 57)
+  for (const id of ['5976', '5525']) senadores.get(id).emExercicio = true
+  const problemas = []
+  const as = montarAssessores(json('servidores.json'), json('remuneracoes.json'), senadores, problemas)
+  const alan = as.get('5672')
+  assert.equal(alan.mes, '2026-10')
+  assert.equal(alan.resumo.total, 39) // 40 lotados, menos o próprio senador (vínculo PARLAMENTAR)
+  assert.equal(alan.resumo.gabinete, 19)
+  assert.ok(!alan.lista.some((x) => x.v === 'PARLAMENTAR'))
+  assert.equal(alan.resumo.escritorio, 20)
+  assert.ok(as.get('5976') && as.get('5525'))
+  // valores: bruto = soma das parcelas; ordenado do maior para o menor
+  const a = alan.lista[0]
+  assert.ok(a.r.bruto > 0 && a.r.liquido > 0 && a.r.liquido < a.r.bruto)
+  assert.ok(alan.lista.every((x, i, l) => i === 0 || !x.r || (l[i - 1].r && l[i - 1].r.bruto >= x.r.bruto)))
+  // lotações de senadores que não estão na amostra viram aviso, não erro
+  assert.ok(problemas.every((p) => /não associada/.test(p)))
+})
+
+test('verba de gabinete: estrutura básica e valores', async () => {
+  const { verbaGabinete, valorCargo } = await import('../src/gabinete.js')
+  assert.equal(valorCargo('SF-02'), 33500.84)
+  assert.equal(valorCargo('SF-01'), 25971.16) // confere com o bruto de um Secretário Parlamentar na folha
+  assert.equal(valorCargo('AP-04'), 6492.79)
+  const v = verbaGabinete()
+  assert.equal(v.quantidadeBasica, 12)
+  assert.equal(v.mensal, 329823.95)
+  assert.equal(v.anual, 3957887.4)
+  assert.equal(v.funcoesMensal, 24894.1)
+})
+
+test('mandato atual, legislatura de início e grupos de renovação', async () => {
+  const { mandatoAtual, gruposDeMandato, cadeirasRenovadas, legislaturaQueComecaEm } = await import('../src/mandato.js')
+  const hoje = new Date(2026, 11, 22)
+  // Paulo Paim: 3 mandatos; o atual vai de 2019 a 2027 (56ª legislatura)
+  assert.deepEqual(mandatoAtual([[2003, 2011, 'RS', 1], [2011, 2019, 'RS', 1], [2019, 2027, 'RS', 1]], hoje),
+    { inicio: 2019, fim: 2027, uf: 'RS', titular: true, leg: 56, atual: true })
+  // Alan Rick: 2023–2031 (57ª)
+  assert.equal(mandatoAtual([[2023, 2031, 'AC', 1]], hoje).leg, 57)
+  // ex-senador: último mandato, encerrado
+  assert.equal(mandatoAtual([[2003, 2011, 'PI', 0]], hoje).atual, false)
+  // janeiro de 2027 ainda é a 57ª legislatura; fevereiro já é a 58ª
+  assert.equal(mandatoAtual([[2019, 2027, 'RS', 1]], new Date(2027, 0, 15)).atual, true)
+  assert.equal(mandatoAtual([[2019, 2027, 'RS', 1]], new Date(2027, 1, 15)).atual, false)
+  assert.equal(legislaturaQueComecaEm(2019), 56)
+  // renovação alternada: 2/3 em 2018 e 2026, 1/3 em 2022
+  assert.equal(cadeirasRenovadas(56), 54)
+  assert.equal(cadeirasRenovadas(57), 27)
+  assert.equal(cadeirasRenovadas(58), 54)
+  const g = gruposDeMandato(hoje)
+  assert.deepEqual(g.map((x) => [x.leg, x.inicio, x.fim, x.cadeiras, x.emExercicio]),
+    [[56, 2019, 2027, 54, true], [57, 2023, 2031, 27, true], [58, 2027, 2035, 54, false]])
 })

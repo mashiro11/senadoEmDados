@@ -7,6 +7,9 @@
 //   senadores/atual.json            senadores em exercício (sempre)
 //   senadores/legislaturas.json     senadores que exerceram mandato desde a 53ª legislatura (sempre)
 //   senadores/mesa.json             composição atual da Mesa Diretora (sempre)
+//   senadores/historico.json        mandatos de todos os senadores desde a 40ª legislatura (sempre)
+//   assessores/servidores.json      servidores ativos e lotação (gabinetes e escritórios de apoio) (sempre)
+//   assessores/remuneracoes-AAAA-MM.json  remuneração de cada servidor no mês mais recente publicado
 //   votacoes/<ano>.json             votações nominais do Plenário e votos (ano atual e anterior: sempre)
 //   processos/<codigo>.json         matérias de autoria do senador (em exercício: sempre)
 //
@@ -20,6 +23,7 @@ import { garantirPasta } from './arquivos.mjs'
 
 export const URL_CEAPS = (ano) => `https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_${ano}.csv`
 export const URL_LEGIS = 'https://legis.senado.leg.br/dadosabertos'
+export const URL_ADM = 'https://adm.senado.gov.br/adm-dadosabertos'
 
 export class Fontes {
   constructor({ brutos, offline = false, atualizarTudo = false, timeoutSegundos = 90, problemas = [] }) {
@@ -129,6 +133,29 @@ export class Fontes {
       `${URL_LEGIS}/senador/lista/legislatura/${de}/${ate}.json?exercicio=S`,
       { renovar: true }
     )
+  }
+
+  historico(legAtual) {
+    return this.obterJSON('senadores/historico.json', `${URL_LEGIS}/senador/lista/legislatura/40/${legAtual}.json`, { renovar: true, opcional: true })
+  }
+
+  servidores() {
+    return this.obterJSON('assessores/servidores.json', `${URL_ADM}/api/v1/servidores/servidores/ativos`, { renovar: true, opcional: true })
+  }
+
+  /** Remuneração do mês mais recente já publicado (o mês corrente costuma sair só no mês seguinte). */
+  async remuneracoes(agora = new Date()) {
+    for (let k = 0; k < 4; k++) {
+      const d = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() - k, 1))
+      const ano = d.getUTCFullYear()
+      const mes = d.getUTCMonth() + 1
+      const j = await this.obterJSON(`assessores/remuneracoes-${ano}-${String(mes).padStart(2, '0')}.json`,
+        `${URL_ADM}/api/v1/servidores/remuneracoes/${ano}/${mes}`, { renovar: k <= 1, opcional: true })
+      const lista = Array.isArray(j) ? j : j && Array.isArray(j.data) ? j.data : []
+      if (lista.length) return lista
+    }
+    this.problemas.push('Assessores: remuneração dos últimos 4 meses não encontrada')
+    return null
   }
 
   mesa() {
