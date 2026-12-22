@@ -199,3 +199,4 @@ code { background: #ecebe6; padding: 1px 5px; border-radius: 4px; }
 .detalhe-cab .cargo-mesa { font-size: 13px; padding: 2px 10px; margin: 2px 0; }
 .ranking-nome .cargo-mesa { margin-left: 6px; vertical-align: 1px; font-size: 10px; padding: 0 6px; }
 .cartao-mesa { border-color: #9fbcec; box-shadow: inset 3px 0 0 var(--azul); }
+.nota-esquerda { text-align: left; margin: 2px 0 6px; }

@@ -98,3 +98,38 @@ export const linkMateria = (codigoMateria) =>
 /** Presença em votações: votou ou estava presente, sobre o total de votações em que constou. */
 export const presenca = (vt) =>
   vt && vt.total ? (vt.sim + vt.nao + vt.abstencao + vt.votou + vt.presente) / vt.total : null
+
+// ---------------------------------------------------------------------------------------
+// Link para a despesa no Portal da Transparência do Senado
+//
+// Cada despesa da cota tem uma página de detalhe (fornecedor, documento, valor) e, desde 2020,
+// o comprovante digitalizado (nota fiscal, recibo, fatura) em PDF. O endereço usa:
+//   - o código do senador (o mesmo da API legislativa);
+//   - o número da categoria no sistema do Senado (diferente da ordem do índice);
+//   - o id da despesa = COD_DOCUMENTO do CSV menos 2.000.000 (vale a partir de 2015; os
+//     códigos anteriores são de outro sistema e não têm página de detalhe);
+//   - o mês/ano de competência (MES/ANO do CSV).
+// Ex.: https://www6g.senado.leg.br/transparencia/sen/5672/ceaps/1/detalhe/249003?mesAno=01/2025
+const CATEGORIA_NO_SENADO = [
+  [/^Aluguel de im/i, 1],
+  [/^Aquisi..o de material/i, 2],
+  [/^Locomo/i, 3],
+  [/^Contrata..o de /i, 4],
+  [/^Divulga/i, 5],
+  [/^Passagens a/i, 8],
+  [/Seguran.a privada/i, 9],
+]
+export const PRIMEIRO_ANO_DETALHE = 2015
+export const PRIMEIRO_ANO_COMPROVANTE = 2020
+
+export const linkDespesa = ({ senador, categoria, codigo, ano, mes }) => {
+  if (!/^\d+$/.test(String(senador || '')) || !mes || !ano) return null
+  const cod = Number(codigo)
+  if (!Number.isInteger(cod) || cod < 2000000) return null
+  const c = CATEGORIA_NO_SENADO.find(([re]) => re.test(categoria || ''))
+  if (!c) return null
+  return {
+    url: `https://www6g.senado.leg.br/transparencia/sen/${senador}/ceaps/${c[1]}/detalhe/${cod - 2000000}?mesAno=${String(mes).padStart(2, '0')}/${ano}`,
+    comprovante: ano >= PRIMEIRO_ANO_COMPROVANTE,
+  }
+}

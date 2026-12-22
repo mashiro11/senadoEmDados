@@ -138,3 +138,23 @@ test('gerar.mjs --offline monta todos os arquivos do site', () => {
   assert.ok(Array.isArray(indice.mesa))
   fs.rmSync(tmp, { recursive: true, force: true })
 })
+
+test('link da despesa no Portal da Transparência do Senado', async () => {
+  const { linkDespesa } = await import('../src/formato.js')
+  const aluguel = 'Aluguel de imóveis para escritório político, compreendendo despesas concernentes a eles.'
+  // exemplo real: ENERGISA, Alan Rick, competência 01/2025, COD_DOCUMENTO 2249003
+  assert.deepEqual(linkDespesa({ senador: '5672', categoria: aluguel, codigo: '2249003', ano: 2025, mes: 1 }), {
+    url: 'https://www6g.senado.leg.br/transparencia/sen/5672/ceaps/1/detalhe/249003?mesAno=01/2025',
+    comprovante: true,
+  })
+  // 2015–2019: página de detalhe, sem comprovante
+  const l2015 = linkDespesa({ senador: '825', categoria: 'Locomoção, hospedagem, alimentação, combustíveis e lubrificantes', codigo: '2002919', ano: 2015, mes: 3 })
+  assert.equal(l2015.url, 'https://www6g.senado.leg.br/transparencia/sen/825/ceaps/3/detalhe/2919?mesAno=03/2015')
+  assert.equal(l2015.comprovante, false)
+  assert.match(linkDespesa({ senador: '1', categoria: 'Passagens aéreas, aquáticas e terrestres nacionais', codigo: '2300000', ano: 2026, mes: 12 }).url, /ceaps\/8\/detalhe\/300000\?mesAno=12\/2026$/)
+  assert.match(linkDespesa({ senador: '1', categoria: 'Contratação de consultorias, assessorias, pesquisas', codigo: '2300000', ano: 2026, mes: 5 }).url, /ceaps\/4\//)
+  // antes de 2015 (códigos de outro sistema), senador sem código ou categoria desconhecida: sem link
+  assert.equal(linkDespesa({ senador: '4981', categoria: aluguel, codigo: '491142', ano: 2012, mes: 1 }), null)
+  assert.equal(linkDespesa({ senador: 'x-fulano', categoria: aluguel, codigo: '2249003', ano: 2025, mes: 1 }), null)
+  assert.equal(linkDespesa({ senador: '5672', categoria: 'Outra coisa', codigo: '2249003', ano: 2025, mes: 1 }), null)
+})

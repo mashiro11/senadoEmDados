@@ -14,7 +14,12 @@ sem servidor nem banco de dados.
 - **Lista de senadores** (em exercício ou todos com gastos no ano), agrupada por estado ou partido,
   com pesquisa e ordenação por gasto total, por categoria, presença nas votações ou projetos apresentados.
 - **Tela do senador** (link direto: `#senador/<código>`):
-  - *Gastos*: total por ano, por categoria, por mês, principais fornecedores e cada despesa (com filtro);
+  - *Gastos*: total por ano, por categoria, por mês, principais fornecedores e cada despesa (com filtro).
+    Cada despesa leva à sua página no Portal da Transparência do Senado, com o comprovante digitalizado
+    (nota fiscal, recibo, fatura) em PDF a partir de 2020; de 2015 a 2019 há só a página de detalhe;
+    antes de 2015 o Senado não publica o detalhe individual. O link é montado a partir do código do
+    senador, da categoria, do mês e do `COD_DOCUMENTO` do CSV (id da página = código − 2.000.000);
+    ver `linkDespesa` em `src/formato.js`;
   - *Votações*: todos os votos nominais no Plenário desde 2007, por ano, com link para a matéria;
   - *Matérias*: projetos, PECs e requerimentos de autoria (primeiro autor ou coautoria), com situação.
 

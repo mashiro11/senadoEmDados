@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { carregarDespesas, useCarga, useFonte } from '../dados.js'
 import { BarraCategorias, Carregando, Colunas, Erro, NotaAnosAoVivo, useMaisItens } from './ui.jsx'
-import { MESES, corCategoria, data, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
+import { MESES, PRIMEIRO_ANO_COMPROVANTE, PRIMEIRO_ANO_DETALHE, corCategoria, data, linkDespesa, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -125,13 +125,20 @@ function DespesasDoAno({ id, ano, categorias }) {
           </details>
         )}
 
-        <ListaDespesas key={`${cat}|${busca}|${ordem}`} lista={filtradas} fornecedores={dados.f} categorias={categorias} />
+        <p className="nota nota-esquerda">
+          {ano >= PRIMEIRO_ANO_COMPROVANTE
+            ? 'Clique em "Comprovante" para abrir a despesa no Portal da Transparência do Senado, com a nota fiscal, o recibo ou a fatura digitalizados (quando o senador os apresentou).'
+            : ano >= PRIMEIRO_ANO_DETALHE
+              ? `Clique em "Detalhes" para abrir a despesa no Portal da Transparência do Senado. O Senado publica os comprovantes digitalizados a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
+              : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE} (e os comprovantes digitalizados a partir de ${PRIMEIRO_ANO_COMPROVANTE}).`}
+        </p>
+        <ListaDespesas key={`${cat}|${busca}|${ordem}`} lista={filtradas} fornecedores={dados.f} categorias={categorias} senador={id} ano={ano} />
       </div>
     </>
   )
 }
 
-function ListaDespesas({ lista, fornecedores, categorias }) {
+function ListaDespesas({ lista, fornecedores, categorias, senador, ano }) {
   const { visiveis, restantes, mais } = useMaisItens(lista, 50)
   if (!lista.length) return <div className="nota">Nenhuma despesa com esse filtro.</div>
   return (
@@ -139,10 +146,12 @@ function ListaDespesas({ lista, fornecedores, categorias }) {
       <div className="tabela-rolagem">
         <table className="tabela">
           <thead>
-            <tr><th>Data</th><th>Fornecedor</th><th>Categoria</th><th className="num">Valor</th></tr>
+            <tr><th>Data</th><th>Fornecedor</th><th>Categoria</th><th className="num">Valor</th><th>Documento</th></tr>
           </thead>
           <tbody>
-            {visiveis.map((d, i) => (
+            {visiveis.map((d, i) => {
+              const link = linkDespesa({ senador, categoria: categorias[d[1]], codigo: d[7], ano, mes: d[0] })
+              return (
               <tr key={`${d[7]}-${i}`}>
                 <td className="nowrap">{d[4] ? data(d[4]) : `${MESES[d[0] - 1] || ''}`}</td>
                 <td>
@@ -151,8 +160,17 @@ function ListaDespesas({ lista, fornecedores, categorias }) {
                 </td>
                 <td><span className="amostra" style={{ background: corCategoria(d[1]) }} />{rotuloCategoria(categorias[d[1]])}</td>
                 <td className="num nowrap">{moeda.format(d[3])}</td>
+                <td className="nowrap">
+                  {link
+                    ? <a href={link.url} target="_blank" rel="noopener noreferrer"
+                        title={link.comprovante ? 'Abre a despesa no Portal da Transparência do Senado, com o comprovante em PDF quando houver' : 'Abre a despesa no Portal da Transparência do Senado'}>
+                        {link.comprovante ? 'Comprovante' : 'Detalhes'} ↗
+                      </a>
+                    : <span className="fraco" title="O Senado não publica o detalhe desta despesa">—</span>}
+                </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>
