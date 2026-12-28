@@ -7,7 +7,7 @@
 //  4. gastos da categoria agrupados por fornecedor (CNPJ/CPF); clicar no fornecedor lista os gastos.
 import { useMemo, useState } from 'react'
 import { carregarDespesas, useCarga, useFonte } from '../dados.js'
-import { BarraCategorias, Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado } from './ui.jsx'
+import { Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado } from './ui.jsx'
 import ListaPorFornecedor from './ListaPorFornecedor.jsx'
 import {
   MESES, PRIMEIRO_ANO_COMPROVANTE, PRIMEIRO_ANO_DETALHE, corCategoria, moeda, pct, rotuloCategoria,
@@ -104,6 +104,11 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   const doPeriodo = useMemo(() => (visao === 'ano' ? doAno : visao === 'mes' ? doAno.filter((l) => l.mes === mes) : todas),
     [visao, todas, doAno, mes])
   const partesCategorias = useMemo(() => porCategoria(doPeriodo).sort((a, b) => b[1] - a[1]), [doPeriodo])
+  const contagem = useMemo(() => {
+    const m = new Map()
+    for (const l of doPeriodo) m.set(l.cat, (m.get(l.cat) || 0) + 1)
+    return m
+  }, [doPeriodo])
   const catAtiva = cat != null && partesCategorias.some(([c]) => c === cat) ? cat : (partesCategorias[0] ? partesCategorias[0][0] : null)
   const daCategoria = useMemo(() => doPeriodo.filter((l) => l.cat === catAtiva)
     .sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.ano - a.ano || b.mes - a.mes), [doPeriodo, catAtiva])
@@ -186,22 +191,28 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
 
             <h3>Por categoria <span className="fraco">· clique numa categoria para ver os gastos dela</span></h3>
             {partesCategorias.length === 0 ? <div className="nota nota-esquerda">Nenhum gasto neste período.</div> : (
-              <>
-                <BarraCategorias partes={partesCategorias} categorias={indice.categorias} altura={14} />
-                <table className="tabela-categorias tabela-clicavel">
-                  <tbody>
-                    {partesCategorias.map(([c, v]) => (
-                      <tr key={c} title={indice.categorias[c]} className={catAtiva === c ? 'ativa' : ''} aria-selected={catAtiva === c}
-                        onClick={() => setCat(c)} tabIndex={0}
-                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCat(c))}>
-                        <td><span className="amostra" style={{ background: corCategoria(c) }} />{rotuloCategoria(indice.categorias[c])}</td>
-                        <td className="num">{moeda.format(v)}</td>
-                        <td className="num fraco">{pct(v / (total || 1))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
+              <div className="barras-categorias" role="list">
+                {partesCategorias.map(([c, v]) => {
+                  const ativa = catAtiva === c
+                  const n = contagem.get(c) || 0
+                  const maior = Math.max(partesCategorias[0][1], 1)
+                  return (
+                    <div key={c} role="listitem" className={`barra-cat${ativa ? ' ativa' : ''}`} tabIndex={0} aria-current={ativa || undefined}
+                      title={`${indice.categorias[c]}: ${moeda.format(v)} (${pct(v / (total || 1))} do período, ${n} ${n === 1 ? 'gasto' : 'gastos'})`}
+                      onClick={() => setCat(c)}
+                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCat(c))}>
+                      <span className="barra-cat-rotulo">
+                        <span className="amostra" style={{ background: corCategoria(c) }} />
+                        {rotuloCategoria(indice.categorias[c])} <span className="fraco">({n})</span>
+                      </span>
+                      <span className="barra-cat-trilho">
+                        <span className="barra-cat-valor" style={{ width: `${Math.max(v / maior, 0) * 100}%`, background: corCategoria(c) }} />
+                      </span>
+                      <span className="barra-cat-total num">{moeda.format(v)}</span>
+                    </div>
+                  )
+                })}
+              </div>
             )}
           </div>
 
