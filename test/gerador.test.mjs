@@ -349,3 +349,19 @@ test('histórico da cota e da verba de gabinete', async () => {
   for (let i = 1; i < HISTORICO_GABINETE.length; i++) assert.ok(HISTORICO_GABINETE[i].mensal > HISTORICO_GABINETE[i - 1].mensal)
   assert.ok(Math.abs(anoDecimal('2016-07-01') - 2016.5) < 0.01)
 })
+
+test('gastos agrupados por fornecedor (CNPJ/CPF)', async () => {
+  const { agruparPorFornecedor } = await import('../src/fornecedores.js')
+  const d = (nome, doc, valor) => ({ forn: [nome, doc], valor })
+  const grupos = agruparPorFornecedor([
+    d('TAM LINHAS AEREAS', '02.012.862/0001-60', 1000), d('LATAM', '02012862000160', 500), d('TAM LINHAS AEREAS', '02.012.862/0001-60', 200),
+    d('Posto X', '', 100), d('posto x ', '', 50), d('Fulano', '123.456.789-00', -30),
+  ])
+  assert.equal(grupos.length, 3)
+  const tam = grupos.find((g) => g.chave === '02012862000160')
+  assert.equal(tam.total, 1700)
+  assert.equal(tam.itens.length, 3)
+  assert.equal(tam.nome, 'TAM LINHAS AEREAS') // o nome mais frequente
+  assert.equal(grupos.find((g) => g.chave === 'nome:POSTO X').total, 150)
+  assert.equal(grupos.find((g) => g.chave === '12345678900').total, -30)
+})

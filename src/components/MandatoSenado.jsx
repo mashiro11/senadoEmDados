@@ -6,7 +6,7 @@ import { CADEIRAS, corDaLegislatura, gruposDeMandato, mandatoAtual } from '../ma
 const FRACAO = { 54: '2/3', 27: '1/3' }
 
 /** Posições de N cadeiras num semicírculo (fileiras concêntricas), da esquerda para a direita. */
-const posicoesSemicirculo = (n, fileiras = 5, raioInterno = 52, raioExterno = 120) => {
+export const posicoesSemicirculo = (n, fileiras = 5, raioInterno = 52, raioExterno = 120) => {
   const raios = Array.from({ length: fileiras }, (_, i) => raioInterno + (i * (raioExterno - raioInterno)) / (fileiras - 1))
   const somaRaios = raios.reduce((a, r) => a + r, 0)
   let restantes = n

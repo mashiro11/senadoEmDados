@@ -26,10 +26,12 @@ sem servidor nem banco de dados.
 - **Tela do senador** (link direto: `#senador/<código>`):
   - *Período* (gastos e votações): o mandato atual completo (8 anos = duas legislaturas, o padrão), mandatos
     anteriores, cada legislatura separadamente ou todo o período (`src/periodos.js`);
-  - *Gastos*: um único conjunto de filtros (período, ano, mês, categoria,
-    fornecedor) define o total, o gráfico, a divisão por categoria, os principais fornecedores e a
-    lista de despesas. O gráfico é opcional (por ano, por mês ou oculto) e divide cada coluna por
-    categoria; clicar num ano, num mês ou numa categoria ajusta os filtros (clicar de novo desfaz).
+  - *Gastos* (no formato do posicionamento-parlamentares): botões de legislatura (e do mandato de 8 anos);
+    visualização *Todo o período*, *Por ano* (gráfico por ano; clicar escolhe o ano) ou *Por mês* (os anos
+    do período para escolher e o gráfico por mês; clicar escolhe o mês), com cada coluna dividida por
+    categoria. Uma categoria fica sempre escolhida (por padrão, a de maior gasto); os gastos dela aparecem
+    agrupados por fornecedor (CNPJ/CPF), e clicar num fornecedor lista cada gasto (há também a opção de
+    ver item a item).
     Cada despesa leva à sua página no Portal da Transparência do Senado, com o comprovante digitalizado
     (nota fiscal, recibo, fatura) em PDF a partir de 2020; de 2015 a 2019 há só a página de detalhe;
     antes de 2015 o Senado não publica o detalhe individual. O link é montado a partir do código do

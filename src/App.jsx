@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FonteContext, carregarMeta, iniciarDados } from './dados.js'
 import { ESTADOS, dataHora, moeda, presenca } from './formato.js'
 import { Carregando, Segmentado } from './components/ui.jsx'
+import CarregandoPlenario from './components/CarregandoPlenario.jsx'
 import ResumoGeral from './components/ResumoGeral.jsx'
 import Grupo from './components/Grupo.jsx'
 import Detalhe from './components/Detalhe.jsx'
@@ -123,7 +124,7 @@ export default function App() {
   }
   const senadorAberto = indice && aberto ? indice.senadores.find((s) => s.id === aberto) : null
 
-  if (carregando) return <div className="pagina"><Carregando texto="Carregando dados do Senado…" /></div>
+  if (carregando) return <div className="pagina"><CarregandoPlenario texto="Carregando dados do Senado…" /></div>
   if (erro || !indice) {
     return (
       <div className="pagina">

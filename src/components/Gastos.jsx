@@ -1,21 +1,20 @@
-// Aba "Gastos da cota" do senador.
+// Aba "Gastos da cota" do senador — no mesmo formato do posicionamento-parlamentares:
 //
-// Um único conjunto de filtros (legislatura, ano, mês, categoria, fornecedor) define tudo o que
-// aparece: o total, o gráfico, a divisão por categoria, os principais fornecedores e a lista.
-// Os gráficos e a tabela de categorias também são controles: clicar num ano, num mês ou numa
-// categoria ajusta os filtros correspondentes (e clicar de novo desfaz).
+//  1. escolha da legislatura (ou do mandato de 8 anos);
+//  2. visualização: Todo o período · Por ano (gráfico por ano; clique escolhe o ano) ·
+//     Por mês (anos do período para escolher; gráfico por mês; clique escolhe o mês);
+//  3. divisão por categoria: uma categoria está sempre escolhida (por padrão, a de maior gasto);
+//  4. gastos da categoria agrupados por fornecedor (CNPJ/CPF); clicar no fornecedor lista os gastos.
 import { useMemo, useState } from 'react'
 import { carregarDespesas, useCarga, useFonte } from '../dados.js'
-import { BarraCategorias, Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado, useMaisItens } from './ui.jsx'
+import { BarraCategorias, Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado } from './ui.jsx'
+import ListaPorFornecedor from './ListaPorFornecedor.jsx'
 import {
-  MESES, PRIMEIRO_ANO_COMPROVANTE, PRIMEIRO_ANO_DETALHE, corCategoria, data, linkDespesa, moeda, moedaCurta, pct, rotuloCategoria,
+  MESES, PRIMEIRO_ANO_COMPROVANTE, PRIMEIRO_ANO_DETALHE, corCategoria, moeda, pct, rotuloCategoria,
 } from '../formato.js'
-import { OpcoesPeriodo, legislaturaDoAno, opcoesDePeriodo, periodoPadrao } from '../periodos.jsx'
+import { anosDaLegislatura, legislaturaDoAno, opcoesDePeriodo } from '../periodos.js'
 import { cotaAnual, cotaMensal } from '../cota.js'
 
-const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-
-// Períodos: mandato (8 anos), legislatura (4 anos) ou tudo — ver src/periodos.jsx.
 // (A legislatura começa em fevereiro; os gastos de janeiro ficam com o ano em que ocorreram.)
 
 /** Despesas de vários anos, como objetos (ano incluído). */
@@ -37,45 +36,77 @@ const porCategoria = (linhas) => {
   return [...m.entries()]
 }
 
+const somar = (lista) => lista.reduce((a, l) => a + l.valor, 0)
+const ultimo = (lista) => lista[lista.length - 1]
+
+/** Botões de legislatura (e de mandato), como no posicionamento-parlamentares. */
+function EscolhaPeriodo({ senador: s, opcoes, valor, onChange }) {
+  // todas as legislaturas em que o senador esteve (com ou sem gastos), da mais antiga para a mais nova
+  const legs = [...new Set([...(s.leg || []), ...opcoes.legislaturas.map((l) => l.leg)])].filter((l) => l >= 53).sort((a, b) => a - b)
+  return (
+    <div className="escolha-periodo">
+      <div className="escolha-titulo">Legislaturas</div>
+      <div className="nota nota-esquerda">Em destaque, as legislaturas em que o senador teve gastos da cota. Clique para ver as despesas de cada uma.</div>
+      <div className="botoes-periodo" role="group" aria-label="Legislatura">
+        {legs.map((leg) => {
+          const o = opcoes.porChave.get(`leg-${leg}`)
+          const [inicio] = anosDaLegislatura(leg)
+          const ativo = valor === `leg-${leg}`
+          return (
+            <button key={leg} type="button" className={`botao-periodo${ativo ? ' ativo' : ''}`} disabled={!o} aria-pressed={ativo}
+              title={o ? `${leg}ª legislatura (fev/${inicio} a jan/${inicio + 4})` : 'Sem gastos da cota nesta legislatura'}
+              onClick={() => onChange(`leg-${leg}`)}>
+              <strong>{leg}ª{ativo ? ' ✓' : ''}</strong>
+              <span>{inicio}–{inicio + 4}</span>
+            </button>
+          )
+        })}
+        {opcoes.mandatos.map((m) => {
+          const ativo = valor === m.chave
+          return (
+            <button key={m.chave} type="button" className={`botao-periodo mandato${ativo ? ' ativo' : ''}`} aria-pressed={ativo}
+              title={`${m.rotulo}: as duas legislaturas do mandato de 8 anos`} onClick={() => onChange(m.chave)}>
+              <strong>{m.rotulo.startsWith('Mandato atual') ? 'Mandato atual' : 'Mandato'}{ativo ? ' ✓' : ''}</strong>
+              <span>{m.inicio}–{m.fim}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export default function Gastos({ senador: s, indice, anoInicial }) {
   const { modo } = useFonte()
   const anos = Object.keys(s.g || {}).map(Number).sort((a, b) => a - b)
   const opcoes = opcoesDePeriodo(anos, s.md)
 
-  // Filtros (a "fonte da verdade" de tudo o que aparece na aba)
-  const anoPadrao = anos.includes(anoInicial) ? anoInicial : anos[anos.length - 1]
-  const [periodo, setPeriodo] = useState(() => periodoPadrao(opcoes, anoPadrao))
-  const [ano, setAno] = useState(anoPadrao ?? null) // null = toda a legislatura
-  const [mes, setMes] = useState(null) // 1–12; null = o ano todo
-  const [cat, setCat] = useState(null) // índice da categoria; null = todas
-  const [busca, setBusca] = useState('')
-  const [ordem, setOrdem] = useState('data')
-  const [grafico, setGrafico] = useState('ano') // ano | mes | nenhum
+  const anoPadrao = anos.includes(anoInicial) ? anoInicial : ultimo(anos)
+  const [periodo, setPeriodo] = useState(() => (anoPadrao != null ? `leg-${legislaturaDoAno(anoPadrao)}` : 'todas'))
+  const [visao, setVisao] = useState('total') // total | ano | mes
+  const [anoSel, setAno] = useState(anoPadrao ?? null)
+  const [mesSel, setMes] = useState(null)
+  const [cat, setCat] = useState(null) // categoria escolhida; null = a de maior gasto no período
+  const [agrupar, setAgrupar] = useState(true)
 
   const escopo = opcoes.porChave.get(periodo) || opcoes.todas
   const anosDoEscopo = escopo.anos
   const { dados: linhas, erro, carregando } = useDespesas(s.id, anosDoEscopo)
+  const todas = linhas || []
 
-  const termo = normalizar(busca.trim())
-  const passaBusca = (l) => !termo || normalizar(`${l.forn[0]} ${l.forn[1]} ${l.det} ${l.doc}`).includes(termo)
-  const noPeriodo = (l) => (ano == null || l.ano === ano) && (mes == null || l.mes === mes)
+  // ano e mês efetivos: o escolhido, se houver dados; senão o mais recente
+  const ano = anosDoEscopo.includes(anoSel) ? anoSel : ultimo(anosDoEscopo) ?? null
+  const doAno = useMemo(() => todas.filter((l) => l.ano === ano), [todas, ano])
+  const mesesComDados = [...new Set(doAno.filter((l) => l.valor !== 0).map((l) => l.mes))].sort((a, b) => a - b)
+  const mes = mesesComDados.includes(mesSel) ? mesSel : ultimo(mesesComDados) ?? null
 
-  // Base dos gráficos: escopo + categoria + busca (ano e mês são o que se escolhe no gráfico)
-  const base = useMemo(() => (linhas || []).filter((l) => (cat == null || l.cat === cat) && passaBusca(l)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [linhas, cat, termo])
-  // Base da tabela de categorias: escopo + período + busca (a categoria é o que se escolhe nela)
-  const baseCategorias = useMemo(() => (linhas || []).filter((l) => noPeriodo(l) && passaBusca(l)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [linhas, ano, mes, termo])
-  // Lista: todos os filtros
-  const filtradas = useMemo(() => {
-    const l = base.filter(noPeriodo)
-    if (ordem === 'valor') l.sort((a, b) => b.valor - a.valor)
-    else l.sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.ano - a.ano || b.mes - a.mes)
-    return l
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, ano, mes, ordem])
+  // gastos do período visualizado
+  const doPeriodo = useMemo(() => (visao === 'ano' ? doAno : visao === 'mes' ? doAno.filter((l) => l.mes === mes) : todas),
+    [visao, todas, doAno, mes])
+  const partesCategorias = useMemo(() => porCategoria(doPeriodo).sort((a, b) => b[1] - a[1]), [doPeriodo])
+  const catAtiva = cat != null && partesCategorias.some(([c]) => c === cat) ? cat : (partesCategorias[0] ? partesCategorias[0][0] : null)
+  const daCategoria = useMemo(() => doPeriodo.filter((l) => l.cat === catAtiva)
+    .sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.ano - a.ano || b.mes - a.mes), [doPeriodo, catAtiva])
 
   if (!anos.length) {
     return (
@@ -86,267 +117,122 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
     )
   }
 
-  // ---- ações (filtros e cliques nos gráficos) -------------------------------------------
-  const escolherPeriodo = (v) => {
-    setPeriodo(v)
-    setAno(null)
-    setMes(null)
-  }
-  const escolherAno = (a) => {
-    // um ano fora do período escolhido muda o período para a legislatura daquele ano
-    if (a != null && !anosDoEscopo.includes(a)) setPeriodo(`leg-${legislaturaDoAno(a)}`)
-    setAno(a)
-    setMes(null)
-  }
-  const clicarAno = (a) => (ano === a && mes == null ? escolherAno(null) : escolherAno(a))
-  const clicarMes = (chave) => {
-    const [a, m] = chave.split('-').map(Number)
-    if (ano === a && mes === m) setMes(null)
-    else {
-      escolherAno(a)
-      setMes(m)
-    }
-  }
-  const limpar = () => {
-    setAno(null)
-    setMes(null)
-    setCat(null)
-    setBusca('')
-  }
-  const temFiltro = ano != null || mes != null || cat != null || termo
-
-  // ---- dados dos gráficos ----------------------------------------------------------------
-  const somar = (lista) => lista.reduce((a, l) => a + l.valor, 0)
+  const usadas = new Set(todas.map((l) => l.cat))
   const colunasAno = anosDoEscopo.map((a) => {
-    const doAno = base.filter((l) => l.ano === a)
-    return { chave: a, rotulo: String(a), valor: somar(doAno), partes: porCategoria(doAno) }
+    const lista = todas.filter((l) => l.ano === a)
+    return { chave: a, rotulo: String(a), valor: somar(lista), partes: porCategoria(lista) }
   })
-  const anosDoGraficoMensal = ano != null ? [ano] : anosDoEscopo
-  const colunasMes = anosDoGraficoMensal.flatMap((a) => MESES.map((nome, i) => {
-    const doMes = base.filter((l) => l.ano === a && l.mes === i + 1)
-    const varios = anosDoGraficoMensal.length > 1
-    return {
-      chave: `${a}-${i + 1}`,
-      rotulo: varios ? (i === 0 ? String(a) : '') : nome,
-      dica: `${nome}/${a}`,
-      valor: somar(doMes),
-      partes: porCategoria(doMes),
-    }
-  }))
+  const colunasMes = MESES.map((nome, i) => {
+    const lista = doAno.filter((l) => l.mes === i + 1)
+    return { chave: i + 1, rotulo: nome.slice(0, 3), dica: `${nome}/${ano}`, valor: somar(lista), partes: porCategoria(lista) }
+  })
 
-  const partesCategorias = porCategoria(baseCategorias).sort((a, b) => b[1] - a[1])
-  const totalCategorias = somar(baseCategorias)
-  const total = somar(filtradas)
-  const usadas = new Set((linhas || []).map((l) => l.cat))
-
-  const fornecedores = (() => {
-    const m = new Map()
-    for (const l of filtradas) {
-      const k = `${l.forn[0]}|${l.forn[1]}`
-      const f = m.get(k) || { nome: l.forn[0], doc: l.forn[1], valor: 0, n: 0 }
-      f.valor += l.valor
-      f.n++
-      m.set(k, f)
-    }
-    return [...m.values()].sort((a, b) => b.valor - a.valor).slice(0, 10)
-  })()
-
-  const descricaoPeriodo = [
-    mes != null ? `${MESES[mes - 1]}/${ano}` : ano != null ? String(ano) : escopo.curto,
-    cat != null && rotuloCategoria(indice.categorias[cat]),
-    termo && `"${busca.trim()}"`,
-  ].filter(Boolean).join(' · ')
-
-  const anosVisiveis = anosDoEscopo
-  const comprovantes = anosVisiveis.some((a) => a >= PRIMEIRO_ANO_COMPROVANTE)
-  const detalhes = anosVisiveis.some((a) => a >= PRIMEIRO_ANO_DETALHE)
+  const total = somar(doPeriodo)
+  const totalCategoria = somar(daCategoria)
+  const rotuloPeriodo = visao === 'mes' && mes != null ? `${MESES[mes - 1]}/${ano}` : visao === 'ano' ? String(ano) : escopo.curto
+  const limiteCota = visao === 'mes' && mes != null ? cotaMensal(s.uf, ano, mes) : visao === 'ano' ? cotaAnual(s.uf, ano) : null
+  const comprovantes = anosDoEscopo.some((a) => a >= PRIMEIRO_ANO_COMPROVANTE)
+  const detalhes = anosDoEscopo.some((a) => a >= PRIMEIRO_ANO_DETALHE)
 
   return (
     <div>
-      {/* Filtros: tudo abaixo segue estes campos; os gráficos e a tabela de categorias também os ajustam */}
-      <div className="detalhe-bloco filtros-gastos">
-        <div className="controles-linha esquerda">
-          <label className="controle">
-            <span>Período</span>
-            <select value={escopo.chave} onChange={(e) => escolherPeriodo(e.target.value)}>
-              <OpcoesPeriodo opcoes={opcoes} />
-            </select>
-          </label>
-          <label className="controle">
-            <span>Ano</span>
-            <select value={ano ?? ''} onChange={(e) => escolherAno(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">{escopo.tipo === 'mandato' ? 'Todo o mandato' : escopo.tipo === 'legislatura' ? 'Toda a legislatura' : 'Todos'}</option>
-              {anosDoEscopo.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </label>
-          <label className="controle">
-            <span>Mês</span>
-            <select value={mes ?? ''} disabled={ano == null} title={ano == null ? 'Escolha um ano para filtrar por mês' : undefined}
-              onChange={(e) => setMes(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">O ano todo</option>
-              {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-            </select>
-          </label>
-          <label className="controle">
-            <span>Categoria</span>
-            <select value={cat ?? ''} onChange={(e) => setCat(e.target.value === '' ? null : Number(e.target.value))}>
-              <option value="">Todas</option>
-              {indice.categorias.map((c, i) => (usadas.has(i) ? <option key={i} value={i}>{rotuloCategoria(c)}</option> : null))}
-            </select>
-          </label>
-          <label className="controle busca">
-            <span>Fornecedor ou detalhe</span>
-            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CNPJ/CPF, voo…" />
-          </label>
-          {temFiltro && <button type="button" className="link limpar" onClick={limpar}>Limpar filtros</button>}
-        </div>
+      <div className="detalhe-bloco">
+        <EscolhaPeriodo senador={s} opcoes={opcoes} valor={escopo.chave} onChange={(v) => { setPeriodo(v); setAno(null); setMes(null) }} />
         <NotaAnosAoVivo tipo="ceaps" />
+        <div className="abas-visao">
+          <Segmentado rotulo="Visualização" valor={visao} onChange={setVisao}
+            opcoes={[['total', 'Todo o período'], ['ano', 'Por ano'], ['mes', 'Por mês']]} />
+        </div>
+        {visao === 'mes' && anosDoEscopo.length > 0 && (
+          <div className="anos-chips" role="group" aria-label="Ano">
+            <span className="fraco">Ano:</span>
+            {anosDoEscopo.map((a) => (
+              <button key={a} type="button" className={`chip${a === ano ? ' ativo' : ''}`} aria-pressed={a === ano}
+                onClick={() => { setAno(a); setMes(null) }}>{a}</button>
+            ))}
+          </div>
+        )}
       </div>
 
       {carregando && <Carregando texto="Carregando as despesas…" />}
       {erro && <Erro erro={erro} />}
       {linhas && (
         <>
+          {visao !== 'total' && (
+            <div className="detalhe-bloco">
+              <h3>
+                {visao === 'ano' ? 'Total por ano' : `Total por mês em ${ano}`}
+                <span className="fraco"> · clique {visao === 'ano' ? 'num ano' : 'num mês'} para detalhar</span>
+              </h3>
+              {visao === 'ano'
+                ? <Colunas itens={colunasAno} selecionado={ano} onSelect={(a) => { setAno(a); setMes(null) }} categorias={indice.categorias} />
+                : <Colunas itens={colunasMes} selecionado={mes} onSelect={setMes} categorias={indice.categorias} />}
+              <LegendaCategorias categorias={indice.categorias} usadas={usadas} />
+            </div>
+          )}
+
           <div className="detalhe-bloco">
             <h3 className="total-filtro">
-              {moeda.format(total)} <span className="fraco">· {filtradas.length} despesas · {descricaoPeriodo}</span>
+              {moeda.format(total)} <span className="fraco">· {doPeriodo.length} despesas · {rotuloPeriodo}</span>
             </h3>
-            {(() => {
-              // Uso da cota no período (só sem filtro de categoria/fornecedor, e se a tabela do período for conhecida)
-              if (cat != null || termo || ano == null) return null
-              const limite = mes != null ? cotaMensal(s.uf, ano, mes) : cotaAnual(s.uf, ano)
-              if (!limite) return null
-              return (
-                <div className="uso-cota" title="Gasto do período dividido pela cota do estado no mesmo período. Para quem exerceu só parte do período, a proporção é sobre o período inteiro.">
-                  <div className="barra" style={{ height: 8 }}>
-                    <div className="barra-preenchida" style={{ width: `${Math.min(total / limite, 1) * 100}%` }}><span style={{ width: '100%', background: total > limite ? '#c2452d' : '#1d4f9e' }} /></div>
-                  </div>
-                  <span className="nota nota-esquerda">
-                    {pct(total / limite)} da cota {mes != null ? `de ${MESES[mes - 1]}/${ano}` : `de ${ano}`} ({moeda.format(limite)} para {s.uf})
-                  </span>
+            {limiteCota > 0 && (
+              <div className="uso-cota" title="Gasto do período dividido pela cota do estado no mesmo período. Para quem exerceu só parte do período, a proporção é sobre o período inteiro.">
+                <div className="barra" style={{ height: 8 }}>
+                  <div className="barra-preenchida" style={{ width: `${Math.min(total / limiteCota, 1) * 100}%` }}><span style={{ width: '100%', background: total > limiteCota ? '#c2452d' : '#1d4f9e' }} /></div>
                 </div>
-              )
-            })()}
+                <span className="nota nota-esquerda">{pct(total / limiteCota)} da cota de {rotuloPeriodo} ({moeda.format(limiteCota)} para {s.uf})</span>
+              </div>
+            )}
 
-            <div className="grafico-cab">
-              <Segmentado rotulo="Gráfico" valor={grafico} onChange={setGrafico}
-                opcoes={[['ano', 'Por ano'], ['mes', 'Por mês'], ['nenhum', 'Sem gráfico']]} />
-              {grafico !== 'nenhum' && (
-                <span className="nota">
-                  {grafico === 'ano' ? 'Clique num ano para filtrar os gastos daquele ano.' : 'Clique num mês para filtrar os gastos daquele mês.'}
-                  {' '}Clique de novo para desfazer.
-                </span>
-              )}
+            <h3>Por categoria <span className="fraco">· clique numa categoria para ver os gastos dela</span></h3>
+            {partesCategorias.length === 0 ? <div className="nota nota-esquerda">Nenhum gasto neste período.</div> : (
+              <>
+                <BarraCategorias partes={partesCategorias} categorias={indice.categorias} altura={14} />
+                <table className="tabela-categorias tabela-clicavel">
+                  <tbody>
+                    {partesCategorias.map(([c, v]) => (
+                      <tr key={c} title={indice.categorias[c]} className={catAtiva === c ? 'ativa' : ''} aria-selected={catAtiva === c}
+                        onClick={() => setCat(c)} tabIndex={0}
+                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCat(c))}>
+                        <td><span className="amostra" style={{ background: corCategoria(c) }} />{rotuloCategoria(indice.categorias[c])}</td>
+                        <td className="num">{moeda.format(v)}</td>
+                        <td className="num fraco">{pct(v / (total || 1))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+
+          {catAtiva != null && (
+            <div className="detalhe-bloco">
+              <div className="controles-linha esquerda lista-cab">
+                <h3>
+                  <span className="amostra" style={{ background: corCategoria(catAtiva) }} />{rotuloCategoria(indice.categorias[catAtiva])}
+                  <span className="fraco"> · {rotuloPeriodo}</span>
+                </h3>
+                <label className="agregar-opcao">
+                  <input type="checkbox" checked={agrupar} onChange={(e) => setAgrupar(e.target.checked)} /> Agrupar por fornecedor
+                </label>
+              </div>
+              <p className="nota nota-esquerda">
+                {daCategoria.length} {daCategoria.length === 1 ? 'gasto' : 'gastos'}, total de {moeda.format(totalCategoria)}
+                {total > 0 && ` (${pct(totalCategoria / total)} do período)`}.
+              </p>
+              <p className="nota nota-esquerda">
+                {comprovantes
+                  ? `"Comprovante" abre a despesa no Portal da Transparência do Senado, com a nota fiscal, o recibo ou a fatura digitalizados (a partir de ${PRIMEIRO_ANO_COMPROVANTE}, quando apresentados).`
+                  : detalhes
+                    ? `"Detalhes" abre a despesa no Portal da Transparência do Senado; os comprovantes digitalizados existem a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
+                    : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE}.`}
+              </p>
+              <ListaPorFornecedor key={`${escopo.chave}|${visao}|${ano}|${mes}|${catAtiva}`} lista={daCategoria} agrupar={agrupar}
+                categorias={indice.categorias} senador={s.id} />
             </div>
-            {grafico === 'ano' && (
-              <Colunas itens={colunasAno} selecionado={mes == null ? ano : null} onSelect={clicarAno} categorias={indice.categorias} />
-            )}
-            {grafico === 'mes' && (
-              <Colunas itens={colunasMes} selecionado={ano != null && mes != null ? `${ano}-${mes}` : null}
-                onSelect={clicarMes} categorias={indice.categorias} denso={anosDoGraficoMensal.length > 1} />
-            )}
-            {grafico !== 'nenhum' && <LegendaCategorias categorias={indice.categorias} usadas={usadas} />}
-          </div>
-
-          <div className="detalhe-bloco">
-            <h3>Por categoria <span className="fraco">· clique numa categoria para filtrar</span></h3>
-            <BarraCategorias partes={partesCategorias} categorias={indice.categorias} altura={14} />
-            <table className="tabela-categorias tabela-clicavel">
-              <tbody>
-                {partesCategorias.map(([c, v]) => (
-                  <tr key={c} title={indice.categorias[c]} className={cat === c ? 'ativa' : cat != null ? 'apagada' : ''}
-                    onClick={() => setCat(cat === c ? null : c)} tabIndex={0}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCat(cat === c ? null : c))}>
-                    <td><span className="amostra" style={{ background: corCategoria(c) }} />{rotuloCategoria(indice.categorias[c])}</td>
-                    <td className="num">{moeda.format(v)}</td>
-                    <td className="num fraco">{pct(v / (totalCategorias || 1))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="detalhe-bloco">
-            <div className="controles-linha esquerda lista-cab">
-              <h3>Despesas <span className="fraco">· {filtradas.length}</span></h3>
-              <label className="controle">
-                <span>Ordem</span>
-                <select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
-                  <option value="data">Mais recentes</option>
-                  <option value="valor">Maior valor</option>
-                </select>
-              </label>
-            </div>
-
-            {fornecedores.length > 1 && (
-              <details className="fornecedores">
-                <summary>Principais fornecedores ({descricaoPeriodo})</summary>
-                <ol>
-                  {fornecedores.map((f) => (
-                    <li key={`${f.nome}|${f.doc}`}>
-                      <button type="button" className="link" title="Filtrar por este fornecedor" onClick={() => setBusca(f.doc || f.nome)}>
-                        {f.nome || 'Não informado'}
-                      </button>{' '}
-                      <span className="fraco">{f.doc} · {f.n} despesa(s)</span>
-                      <span className="num">{moedaCurta.format(f.valor)}</span>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
-
-            <p className="nota nota-esquerda">
-              {comprovantes
-                ? `"Comprovante" abre a despesa no Portal da Transparência do Senado, com a nota fiscal, o recibo ou a fatura digitalizados (a partir de ${PRIMEIRO_ANO_COMPROVANTE}, quando apresentados).`
-                : detalhes
-                  ? `"Detalhes" abre a despesa no Portal da Transparência do Senado; os comprovantes digitalizados existem a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
-                  : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE}.`}
-            </p>
-            <ListaDespesas key={`${periodo}|${ano}|${mes}|${cat}|${termo}|${ordem}`} lista={filtradas} categorias={indice.categorias} senador={s.id} />
-          </div>
+          )}
         </>
       )}
     </div>
-  )
-}
-
-function ListaDespesas({ lista, categorias, senador }) {
-  const { visiveis, restantes, mais } = useMaisItens(lista, 50)
-  if (!lista.length) return <div className="nota">Nenhuma despesa com esses filtros.</div>
-  return (
-    <>
-      <div className="tabela-rolagem">
-        <table className="tabela">
-          <thead>
-            <tr><th>Data</th><th>Fornecedor</th><th>Categoria</th><th className="num">Valor</th><th>Documento</th></tr>
-          </thead>
-          <tbody>
-            {visiveis.map((d, i) => {
-              const link = linkDespesa({ senador, categoria: categorias[d.cat], codigo: d.cod, ano: d.ano, mes: d.mes })
-              return (
-                <tr key={`${d.cod}-${i}`}>
-                  <td className="nowrap">{d.data ? data(d.data) : `${MESES[d.mes - 1] || ''}/${d.ano}`}</td>
-                  <td>
-                    {d.forn[0] || 'Não informado'} <span className="fraco">{d.forn[1]}</span>
-                    {d.det && <div className="fraco detalhamento">{d.det}</div>}
-                  </td>
-                  <td><span className="amostra" style={{ background: corCategoria(d.cat) }} />{rotuloCategoria(categorias[d.cat])}</td>
-                  <td className="num nowrap">{moeda.format(d.valor)}</td>
-                  <td className="nowrap">
-                    {link
-                      ? <a href={link.url} target="_blank" rel="noopener noreferrer"
-                          title={link.comprovante ? 'Abre a despesa no Portal da Transparência do Senado, com o comprovante em PDF quando houver' : 'Abre a despesa no Portal da Transparência do Senado'}>
-                          {link.comprovante ? 'Comprovante' : 'Detalhes'} ↗
-                        </a>
-                      : <span className="fraco" title="O Senado não publica o detalhe desta despesa">—</span>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      {restantes > 0 && <button type="button" className="botao" onClick={mais}>Mostrar mais ({restantes} restantes)</button>}
-    </>
   )
 }
