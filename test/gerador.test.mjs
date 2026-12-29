@@ -384,3 +384,57 @@ test('cores das categorias iguais às do tipo de gasto equivalente da Câmara', 
   assert.equal(corCategoria(1), '#2a78d6')
   assert.ok(corDoNome('Categoria nova', 3).startsWith('#'))
 })
+
+test('CSV com aspa solta dentro de um campo (arquivo de 2025) não perde os registros seguintes', async () => {
+  const { lerTabela } = await import('../scripts/dados/lib/csv.mjs')
+  const texto = [
+    '"ULTIMA ATUALIZACAO";"29/12/2026 02:03"',
+    '"ANO";"MES";"SENADOR";"TIPO_DESPESA";"CNPJ_CPF";"FORNECEDOR";"DOCUMENTO";"DATA";"DETALHAMENTO";"VALOR_REEMBOLSADO";"COD_DOCUMENTO"',
+    '"2025";"7";"JORGE SEIF";"Locomoção";"05.866.946/0001-59";"Raul"s Adm de Eventos e Turismo Ltda";"2025";"06/08/2025";"";"240";"2265058"',
+    '"2025";"7";"RENAN CALHEIROS";"Locomoção";"36.037.008/0001-70";"NORDEST";"1";"28/07/2025";"Locação de veículo\nem duas linhas, com ""aspas""";"10000";"2262712"',
+    '"2025";"8";"RENAN CALHEIROS";"Locomoção";"36.037.008/0001-70";"NORDEST";"2";"29/08/2025";"Locação";"10000";"2265572"',
+  ].join('\r\n')
+  const { registros } = lerTabela(texto, 'SENADOR')
+  assert.equal(registros.length, 3)
+  assert.equal(registros[0].FORNECEDOR, 'Raul"s Adm de Eventos e Turismo Ltda')
+  assert.equal(registros[1].DETALHAMENTO, 'Locação de veículo\nem duas linhas, com "aspas"')
+  assert.equal(registros[2].COD_DOCUMENTO, '2265572')
+})
+
+test('locação de veículos: notas agrupadas por veículo e modelo na FIPE (caso Renan Calheiros)', async () => {
+  const { agruparVeiculos, ehLocacaoDeVeiculo, extrairVeiculo, candidatosFipe, anoFipe, valorFipe } = await import('../src/veiculos.js')
+  const { LOCACOES_RENAN } = await import('./dados/renan-locacoes.mjs')
+  const { MODELOS_MITSUBISHI, MODELOS_TOYOTA } = await import('./dados/fipe-modelos.mjs')
+  assert.ok(LOCACOES_RENAN.every((l) => ehLocacaoDeVeiculo(l, 'Locomoção, hospedagem, alimentação, combustíveis e lubrificantes')))
+  assert.equal(ehLocacaoDeVeiculo({ det: 'Abastecimento de combustível', forn: ['POSTO X', ''] }, 'Locomoção'), false)
+  assert.equal(ehLocacaoDeVeiculo({ det: 'Locação de veículo', forn: ['X', ''] }, 'Divulgação da atividade parlamentar'), false)
+  assert.deepEqual(extrairVeiculo('Modelo MITSUBISHI/PAJERO SPORT HPE, ANO2023, PLACA SAF-5J66, RENAVAM01351289443, COR BRANCA'),
+    { ...extrairVeiculo('Modelo MITSUBISHI/PAJERO SPORT HPE, ANO2023, PLACA SAF-5J66, RENAVAM01351289443, COR BRANCA'), modelo: 'MITSUBISHI/PAJERO SPORT HPE', ano: 2023, placa: 'SAF5J66', renavam: '1351289443' })
+
+  const g = agruparVeiculos(LOCACOES_RENAN)
+  assert.equal(g.length, 4)
+  const [pajero, hiluxAntiga, hilux2025, semDescricao] = g
+  assert.equal(pajero.modelo, 'MITSUBISHI/PAJERO SPORT HPE')
+  assert.equal(pajero.ano, 2023)
+  assert.equal(pajero.notas.length, 7) // a nota de jul/2023 sem Renavam entra pelo modelo + ano + fornecedor
+  assert.equal(pajero.renavam, '1351289443')
+  assert.equal(hiluxAntiga.placa, 'QWH7H85')
+  assert.equal(hiluxAntiga.modelo, 'HILUX SW4 SRX 4X4 2.8 TDI') // "Hillux" corrigido
+  assert.equal(hiluxAntiga.total, 58000)
+  assert.equal(hilux2025.ano, 2025)
+  assert.equal(hilux2025.chassi, '8AJBA3FS4S0380137')
+  assert.equal(hilux2025.total, 29000)
+  assert.equal(semDescricao.descrito, false)
+  assert.equal(semDescricao.total, 10000)
+
+  // modelo na FIPE
+  assert.equal(candidatosFipe(pajero.modelo, pajero.marca, MODELOS_MITSUBISHI).find((c) => c.codigo === 8674).pontos, 3)
+  const ordemPajero = candidatosFipe(pajero.modelo, pajero.marca, MODELOS_MITSUBISHI).map((c) => c.codigo)
+  assert.ok(ordemPajero.indexOf(8674) < ordemPajero.indexOf(9121)) // HPE, não HPE-S
+  const ordemHilux = candidatosFipe(hilux2025.modelo, hilux2025.marca, MODELOS_TOYOTA).map((c) => c.codigo)
+  assert.ok(ordemHilux.slice(0, 4).includes(10927)) // "SWSRXA4RD" = SW4 SRX (o ano 2025 decide entre as versões SRX)
+  assert.ok(!ordemHilux.includes(6000))
+  assert.equal(anoFipe([{ codigo: '2023-3' }, { codigo: '2024-3' }], 2023, 'PAJERO SPORT HPE'), '2023-3')
+  assert.equal(anoFipe([{ codigo: '2022-3' }], 2023, 'X'), null)
+  assert.equal(valorFipe('R$ 234.753,00'), 234753)
+})

@@ -380,3 +380,23 @@ tr.credito td { color: #2f7d4f; }
 }
 .ranking-barra > span { transition: width .3s ease; transform-origin: left; animation: grafico-crescer-h .5s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .ranking-barra > span { transition: none; animation: none; } }
+
+/* Aba "Veículos alugados": aluguel × valor FIPE */
+.veiculo { border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: #fff; text-align: left; }
+.veiculo-cab h4 { margin: 0 0 2px; font-size: 15px; }
+.veiculo-periodo { font-size: 13px; margin-top: 2px; }
+.veiculo-comparacao { margin-top: 8px; font-size: 13px; }
+.veiculo-barras { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; max-width: 720px; }
+.veiculo-barra-rotulo { color: var(--tinta-2); }
+.veiculo-barra-trilho { display: block; height: 16px; background: #f0efea; border-radius: 4px; overflow: hidden; }
+.veiculo-barra { display: block; height: 100%; border-radius: 4px; transition: width .3s ease; transform-origin: left; animation: grafico-crescer-h .5s ease-out both; }
+.veiculo-barra.pago { background: #eb6834; }
+.veiculo-barra.fipe { background: #1d4f9e; }
+.veiculo-conclusao { margin: 6px 0 2px; }
+.link-botao { background: none; border: 0; padding: 4px 0; color: var(--azul); cursor: pointer; font: inherit; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .veiculo-barra { transition: none; animation: none; } }
+.botao-veiculos-linha { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 6px 0 10px; font-size: 13px; }
+.botao-veiculos { border: 1px solid var(--azul); background: #fff; color: var(--azul); border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; font-weight: 600; }
+.botao-veiculos:hover { background: var(--azul-claro); }
+.botao-veiculos.ativo { background: var(--azul); color: #fff; }
+.painel-veiculos { border-left: 3px solid var(--azul); padding-left: 12px; margin-bottom: 14px; }

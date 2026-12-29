@@ -48,6 +48,10 @@ sem servidor nem banco de dados.
 - **Suplentes**: o cartão indica de quem o senador é suplente; a tela de detalhes mostra o titular substituído
   (com link), por que ele deixou o exercício (licença, renúncia, falecimento...) e os períodos em que o suplente
   exerceu o mandato, com a data de início e de término da suplência, a partir do histórico de mandatos da API legislativa.
+- **Veículos alugados** (botão na aba de gastos, acima da lista de notas): as notas de locação de veículo pagas com a cota, agrupadas por veículo
+  (placa, Renavam, chassi ou modelo e ano escritos nas notas), com o total pago comparado ao valor do veículo na
+  Tabela FIPE do mês (consultada no navegador pela API pública da Parallelum, com cache por mês). A escolha do modelo
+  na FIPE é automática e aparece em cada comparação (`src/veiculos.js`, `src/fipe.js`).
 - **Cores das categorias**: as mesmas do posicionamento-parlamentares, pelo tipo de gasto equivalente da
   cota da Câmara (ex.: "Divulgação da atividade parlamentar" em azul, aluguel de escritório = "Manutenção de
   escritório" em rosa); a tabela de equivalências está em `src/formato.js` (`EQUIVALENCIAS_CAMARA`).

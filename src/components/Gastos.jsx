@@ -6,7 +6,9 @@
 //  3. divisão por categoria: uma categoria está sempre escolhida (por padrão, a de maior gasto);
 //  4. gastos da categoria agrupados por fornecedor (CNPJ/CPF); clicar no fornecedor lista os gastos.
 import { useMemo, useState } from 'react'
-import { carregarDespesas, useCarga, useFonte } from '../dados.js'
+import { useFonte } from '../dados.js'
+import { useDespesas } from './despesas.js'
+import Veiculos from './Veiculos.jsx'
 import { Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado } from './ui.jsx'
 import ListaPorFornecedor from './ListaPorFornecedor.jsx'
 import {
@@ -16,18 +18,6 @@ import { anosDaLegislatura, legislaturaDoAno, opcoesDePeriodo } from '../periodo
 import { cotaAnual, cotaMensal } from '../cota.js'
 
 // (A legislatura começa em fevereiro; os gastos de janeiro ficam com o ano em que ocorreram.)
-
-/** Despesas de vários anos, como objetos (ano incluído). */
-const useDespesas = (id, anos) =>
-  useCarga(
-    () =>
-      Promise.all(anos.map((ano) => carregarDespesas(id, ano).then((arq) => ({ ano, arq })))).then((arquivos) =>
-        arquivos.flatMap(({ ano, arq }) =>
-          arq.d.map((d) => ({
-            ano, mes: d[0], cat: d[1], forn: arq.f[d[2]] || ['', ''], valor: d[3], data: d[4], doc: d[5], det: d[6], cod: d[7],
-          })))),
-    [id, anos.join(',')]
-  )
 
 /** Soma por categoria: [[categoria, valor], ...] */
 const porCategoria = (linhas) => {
@@ -88,6 +78,7 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   const [mesSel, setMes] = useState(null)
   const [cat, setCat] = useState(null) // categoria escolhida; null = a de maior gasto no período
   const [agrupar, setAgrupar] = useState(true)
+  const [verVeiculos, setVerVeiculos] = useState(false) // comparação dos veículos alugados com a FIPE
 
   const escopo = opcoes.porChave.get(periodo) || opcoes.todas
   const anosDoEscopo = escopo.anos
@@ -238,6 +229,14 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
                     ? `"Detalhes" abre a despesa no Portal da Transparência do Senado; os comprovantes digitalizados existem a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
                     : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE}.`}
               </p>
+              <div className="botao-veiculos-linha">
+                <button type="button" className={`botao-veiculos${verVeiculos ? ' ativo' : ''}`} aria-pressed={verVeiculos} aria-expanded={verVeiculos}
+                  onClick={() => setVerVeiculos(!verVeiculos)}>
+                  {verVeiculos ? '▾' : '▸'} Veículos alugados
+                </button>
+                <span className="fraco">aluguel de cada veículo comparado ao valor na Tabela FIPE (todos os anos)</span>
+              </div>
+              {verVeiculos && <div className="painel-veiculos"><Veiculos senador={s} indice={indice} /></div>}
               <ListaPorFornecedor key={`${escopo.chave}|${visao}|${ano}|${mes}|${catAtiva}`} lista={daCategoria} agrupar={agrupar}
                 categorias={indice.categorias} senador={s.id} />
             </div>

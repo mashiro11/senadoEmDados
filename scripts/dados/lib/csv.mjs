@@ -14,7 +14,12 @@ export const decodificar = (buffer) => {
   }
 }
 
-/** Divide o texto em linhas de campos, respeitando aspas ("" = aspas literal). */
+/**
+ * Divide o texto em linhas de campos, respeitando aspas ("" = aspas literal).
+ * Tolera aspas soltas dentro de um campo (o CSV de 2025 tem "Raul"s Adm de Eventos"): uma aspa
+ * só fecha o campo quando vem antes do separador, de uma quebra de linha ou do fim do texto;
+ * caso contrário é mantida como caractere. Sem isso, o resto do arquivo se perde.
+ */
 export const lerCSV = (texto, sep = ';') => {
   const linhas = []
   let campo = ''
@@ -24,10 +29,12 @@ export const lerCSV = (texto, sep = ';') => {
     const c = texto[i]
     if (aspas) {
       if (c === '"') {
-        if (texto[i + 1] === '"') {
+        const prox = texto[i + 1]
+        if (prox === '"') {
           campo += '"'
           i++
-        } else aspas = false
+        } else if (prox === undefined || prox === sep || prox === '\n' || prox === '\r') aspas = false
+        else campo += '"' // aspa solta no meio do campo
       } else campo += c
     } else if (c === '"') {
       aspas = true
