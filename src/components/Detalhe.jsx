@@ -28,10 +28,9 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
   const legs = s.leg && s.leg.length ? s.leg.map((l) => `${l}ª`).join(', ') : null
 
   return (
-    <div className={`modal-fundo${rolou ? ' rolou' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onFechar()}
-      onScroll={(e) => setRolou(e.currentTarget.scrollTop > 30)}>
+    <div className={`modal-fundo${rolou ? ' rolou' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={s.n} tabIndex={-1} ref={caixa}>
-        {/* Resumo do senador: fica fixo no topo ao rolar os detalhes */}
+        {/* Resumo do senador: fica fora da área de rolagem, sempre visível no topo da janela */}
         <header className="detalhe-cab detalhe-fixo">
           <Foto senador={s} tamanho={88} />
           <div>
@@ -48,6 +47,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           </div>
           <button type="button" className="modal-fechar" onClick={onFechar} aria-label="Fechar">×</button>
         </header>
+        <div className="modal-rolagem" onScroll={(e) => setRolou(e.currentTarget.scrollTop > 10)}>
         <div className="detalhe-cab-resto">
           <div>
             {legs && <div className="fraco">Legislaturas: {legs}</div>}
@@ -86,6 +86,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           {aba === 'votacoes' && <Votacoes senador={s} />}
           {aba === 'materias' && <Materias senador={s} />}
           {aba === 'assessores' && <Assessores senador={s} />}
+        </div>
         </div>
       </div>
     </div>

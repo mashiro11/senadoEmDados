@@ -426,19 +426,24 @@ tr.linha-discrepante td { background: #fdecea; }
 @media (max-width: 600px) { .combustivel-mes { grid-template-columns: 70px 1fr 60px; } .combustivel-mes > :last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { .combustivel-mes-barra { transition: none; animation: none; } }
 
-/* Detalhes: o resumo do parlamentar (foto, nome, selos, partido, bloco) fica fixo no topo ao rolar */
-.modal { padding-top: 0; }
-.detalhe-fixo { position: sticky; top: -24px; z-index: 5; background: #fff; margin: 0 -20px 0; padding: 18px 56px 10px 20px; border-radius: 12px 12px 0 0; border-bottom: 1px solid transparent; }
-.modal-fundo.rolou .detalhe-fixo { border-bottom-color: #e3e2dc; box-shadow: 0 6px 12px -8px rgba(20, 24, 30, .25); border-radius: 0; }
+/* Detalhes: a janela tem altura limitada; o resumo do parlamentar (foto, nome, selos, partido, bloco)
+   fica fora da área de rolagem e só o conteúdo abaixo dele rola. Não depende de position: sticky. */
+.modal-fundo { overflow: hidden; }
+.modal { display: flex; flex-direction: column; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; }
+.detalhe-fixo { flex: none; position: relative; margin: 0; padding: 18px 56px 10px 20px; background: #fff; border-bottom: 1px solid transparent; z-index: 1; }
+.modal-fundo.rolou .detalhe-fixo { border-bottom-color: #e3e2dc; box-shadow: 0 6px 12px -8px rgba(20, 24, 30, .25); }
 .detalhe-fixo .modal-fechar { top: 18px; right: 14px; }
+.modal-rolagem { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 24px; }
 .detalhe-cab-resto { display: flex; margin: 0 0 12px; padding-left: 104px; font-size: 14px; }
 .detalhe-cab-resto > div { display: flex; flex-direction: column; gap: 2px; }
-@media (max-width: 600px) { .detalhe-cab-resto { padding-left: 0; } }
+.detalhe-fixo > div { min-width: 0; }
 @media (max-width: 600px) {
-  .detalhe-fixo { top: 0; flex-direction: row; gap: 10px; padding: 12px 52px 8px 12px; margin: 0 -12px; border-radius: 0; }
+  .modal { max-height: 100vh; max-height: 100dvh; height: 100vh; height: 100dvh; min-height: 0; }
+  .detalhe-fixo { flex-direction: row; gap: 10px; padding: 12px 52px 8px 12px; }
   .detalhe-fixo .foto { width: 56px !important; height: 70px !important; }
   .detalhe-fixo h2 { font-size: 18px; }
   .detalhe-fixo .modal-fechar { top: 10px; right: 8px; }
+  .detalhe-fixo .selo-mandato { white-space: normal; }
+  .modal-rolagem { padding: 0 12px 20px; }
+  .detalhe-cab-resto { padding-left: 0; }
 }
-.detalhe-fixo > div { min-width: 0; }
-@media (max-width: 600px) { .detalhe-fixo .selo-mandato { white-space: normal; } }
