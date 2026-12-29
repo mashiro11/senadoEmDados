@@ -37,11 +37,33 @@ export const rotuloCategoria = (nome) => {
   return nome && nome.length > 40 ? nome.slice(0, 38) + '…' : nome || 'Outras'
 }
 
-// Cores fixas por posição da categoria no índice (as mesmas em todos os gráficos)
-export const CORES = [
-  '#1d4f9e', '#e07b39', '#3a9d7a', '#c2452d', '#8a63c9', '#d4a72c', '#4aa3df', '#8c6d46', '#d16ba5', '#6b7f2a',
+// Cores das categorias: as mesmas do posicionamento-parlamentares, pela categoria equivalente da
+// cota da Câmara (CEAP). O Senado agrupa os gastos em menos categorias, com outros nomes:
+//   Senado (CEAPS)                                      → Câmara (CEAP)
+export const EQUIVALENCIAS_CAMARA = [
+  [/^Divulga/i, '#2a78d6', 'Divulgação da atividade parlamentar'],                         // azul
+  [/^Aluguel de im/i, '#e87ba4', 'Manutenção de escritório de apoio à atividade parlamentar'], // rosa
+  [/^Contrata..o de consultorias/i, '#6250d6', 'Consultorias, pesquisas e trabalhos técnicos'], // violeta
+  [/^Passagens a/i, '#eb6834', 'Passagem aérea - SIGEPA'],                                   // laranja
+  [/^Locomo/i, '#814a8d', 'Locomoção, alimentação e hospedagem'],                            // ameixa
+  [/^Aquisi..o de material/i, '#92ba66', 'Aquisição ou loc. de software; serv. postais; ass.'], // verde-sálvia
+  [/Seguran/i, '#a4932e', 'Serviço de segurança prestado por empresa especializada'],        // oliva
+  [/^Servi.os postais/i, '#7fe06a', 'Serviços postais'],                                     // verde-limão
 ]
-export const corCategoria = (i) => CORES[i % CORES.length]
+// Cores para uma categoria nova do Senado, sem equivalente conhecido (demais cores da paleta da Câmara)
+export const CORES = ['#1baf7a', '#eda100', '#008300', '#e34948', '#841c58', '#39b5ff', '#b249ac', '#984b16', '#004f8b', '#50ddd5']
+
+/** Cor de uma categoria pelo nome (a mesma do tipo de gasto equivalente no posicionamento-parlamentares). */
+export const corDoNome = (nome, i = 0) => {
+  const e = EQUIVALENCIAS_CAMARA.find(([re]) => re.test(nome || ''))
+  return e ? e[1] : CORES[i % CORES.length]
+}
+
+// As categorias são referidas pela posição na lista do índice (indice.categorias), que depende dos
+// dados; registrarCategorias guarda os nomes para que corCategoria(posição) ache a cor pelo nome.
+let nomesCategorias = []
+export const registrarCategorias = (nomes) => { if (nomes) nomesCategorias = nomes }
+export const corCategoria = (i) => corDoNome(nomesCategorias[i], i)
 
 export const ESTADOS = {
   AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal',

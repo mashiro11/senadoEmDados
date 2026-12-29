@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FonteContext, carregarMeta, iniciarDados } from './dados.js'
-import { ESTADOS, dataHora, moeda, presenca } from './formato.js'
+import { ESTADOS, dataHora, moeda, presenca, registrarCategorias } from './formato.js'
 import { Carregando, Segmentado } from './components/ui.jsx'
 import CarregandoPlenario from './components/CarregandoPlenario.jsx'
 import ResumoGeral from './components/ResumoGeral.jsx'
@@ -124,6 +124,7 @@ export default function App() {
   }
   const senadorAberto = indice && aberto ? indice.senadores.find((s) => s.id === aberto) : null
 
+  if (indice) registrarCategorias(indice.categorias) // cores das categorias pelo nome
   if (carregando) return <div className="pagina"><CarregandoPlenario texto="Carregando dados do Senado…" /></div>
   if (erro || !indice) {
     return (

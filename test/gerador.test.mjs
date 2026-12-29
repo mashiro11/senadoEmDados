@@ -365,3 +365,22 @@ test('gastos agrupados por fornecedor (CNPJ/CPF)', async () => {
   assert.equal(grupos.find((g) => g.chave === 'nome:POSTO X').total, 150)
   assert.equal(grupos.find((g) => g.chave === '12345678900').total, -30)
 })
+
+test('cores das categorias iguais às do tipo de gasto equivalente da Câmara', async () => {
+  const { corDoNome, corCategoria, registrarCategorias } = await import('../src/formato.js')
+  const casos = {
+    'Divulgação da atividade parlamentar': '#2a78d6',
+    'Aluguel de imóveis para escritório político, compreendendo despesas concernentes a eles.': '#e87ba4',
+    'Contratação de consultorias, assessorias, pesquisas, trabalhos técnicos e outros serviços de apoio ao exercício do mandato parlamentar': '#6250d6',
+    'Passagens aéreas, aquáticas e terrestres nacionais': '#eb6834',
+    'Locomoção, hospedagem, alimentação, combustíveis e lubrificantes': '#814a8d',
+    'Aquisição de material de consumo para uso no escritório político, inclusive aquisição ou locação de software, despesas postais, aquisição de publicações, locação de móveis e de equipamentos.': '#92ba66',
+    'Serviços de Segurança Privada': '#a4932e',
+  }
+  for (const [nome, cor] of Object.entries(casos)) assert.equal(corDoNome(nome), cor, nome)
+  // a cor segue o nome, não a posição no índice
+  registrarCategorias(['Passagens aéreas, aquáticas e terrestres nacionais', 'Divulgação da atividade parlamentar'])
+  assert.equal(corCategoria(0), '#eb6834')
+  assert.equal(corCategoria(1), '#2a78d6')
+  assert.ok(corDoNome('Categoria nova', 3).startsWith('#'))
+})
