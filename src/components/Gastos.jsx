@@ -8,7 +8,8 @@
 import { useMemo, useState } from 'react'
 import { useFonte } from '../dados.js'
 import { useDespesas } from './despesas.js'
-import Veiculos from './Veiculos.jsx'
+import Veiculos, { useAnaliseVeiculos } from './Veiculos.jsx'
+import Combustivel, { useAnaliseCombustivel } from './Combustivel.jsx'
 import { Carregando, Colunas, Erro, LegendaCategorias, NotaAnosAoVivo, Segmentado } from './ui.jsx'
 import ListaPorFornecedor from './ListaPorFornecedor.jsx'
 import {
@@ -66,6 +67,45 @@ function EscolhaPeriodo({ senador: s, opcoes, valor, onChange }) {
   )
 }
 
+/**
+ * Botões "Veículos alugados" e "Combustível" (só na categoria de locomoção): cada um abre a sua
+ * comparação; uma exclamação vermelha no botão indica discrepância. As análises usam todos os anos.
+ */
+function PaineisLocomocao({ senador: s, indice, anos }) {
+  const [aberto, setAberto] = useState(null) // 'veiculos' | 'combustivel' | null
+  const { dados: linhas, erro, carregando } = useDespesas(s.id, anos)
+  const veiculos = useAnaliseVeiculos(linhas, indice.categorias)
+  const combustivel = useAnaliseCombustivel(linhas, indice.categorias, s.uf)
+  const botoes = [
+    ['veiculos', 'Veículos alugados', 'aluguel de cada veículo comparado ao valor na Tabela FIPE',
+      veiculos.acimaDaFipe.length > 0, 'Há veículo com aluguel acima do valor na Tabela FIPE'],
+    ['combustivel', 'Combustível', 'preço por litro e litros por mês comparados com a ANP',
+      combustivel.alerta, 'Há meses com litros acima do limite ou preço por litro acima da ANP'],
+  ]
+  return (
+    <div className="paineis-locomocao">
+      <div className="botao-veiculos-linha">
+        {botoes.map(([chave, rotulo, dica, alerta, porque]) => (
+          <button key={chave} type="button" className={`botao-veiculos${aberto === chave ? ' ativo' : ''}`} aria-pressed={aberto === chave} aria-expanded={aberto === chave}
+            title={alerta ? `${dica}. ${porque}.` : dica} onClick={() => setAberto(aberto === chave ? null : chave)}>
+            {aberto === chave ? '▾' : '▸'} {rotulo}
+            {alerta && <span className="exclamacao" aria-label={porque}>!</span>}
+          </button>
+        ))}
+        <span className="fraco">comparações com a Tabela FIPE e com a ANP ({anos[0]}–{anos.at(-1)})</span>
+      </div>
+      {aberto && (
+        <div className="painel-veiculos">
+          {carregando && <Carregando texto="Carregando as despesas de todos os anos…" />}
+          {erro && <Erro erro={erro} />}
+          {linhas && aberto === 'veiculos' && <Veiculos analise={veiculos} anos={anos} senador={s} indice={indice} />}
+          {linhas && aberto === 'combustivel' && <Combustivel {...combustivel} senador={s} indice={indice} anos={anos} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Gastos({ senador: s, indice, anoInicial }) {
   const { modo } = useFonte()
   const anos = Object.keys(s.g || {}).map(Number).sort((a, b) => a - b)
@@ -78,7 +118,6 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
   const [mesSel, setMes] = useState(null)
   const [cat, setCat] = useState(null) // categoria escolhida; null = a de maior gasto no período
   const [agrupar, setAgrupar] = useState(true)
-  const [verVeiculos, setVerVeiculos] = useState(false) // comparação dos veículos alugados com a FIPE
 
   const escopo = opcoes.porChave.get(periodo) || opcoes.todas
   const anosDoEscopo = escopo.anos
@@ -229,14 +268,7 @@ export default function Gastos({ senador: s, indice, anoInicial }) {
                     ? `"Detalhes" abre a despesa no Portal da Transparência do Senado; os comprovantes digitalizados existem a partir de ${PRIMEIRO_ANO_COMPROVANTE}.`
                     : `O Senado só publica o detalhe de cada despesa a partir de ${PRIMEIRO_ANO_DETALHE}.`}
               </p>
-              <div className="botao-veiculos-linha">
-                <button type="button" className={`botao-veiculos${verVeiculos ? ' ativo' : ''}`} aria-pressed={verVeiculos} aria-expanded={verVeiculos}
-                  onClick={() => setVerVeiculos(!verVeiculos)}>
-                  {verVeiculos ? '▾' : '▸'} Veículos alugados
-                </button>
-                <span className="fraco">aluguel de cada veículo comparado ao valor na Tabela FIPE (todos os anos)</span>
-              </div>
-              {verVeiculos && <div className="painel-veiculos"><Veiculos senador={s} indice={indice} /></div>}
+              {/^Locomo/i.test(indice.categorias[catAtiva] || '') && <PaineisLocomocao senador={s} indice={indice} anos={anos} />}
               <ListaPorFornecedor key={`${escopo.chave}|${visao}|${ano}|${mes}|${catAtiva}`} lista={daCategoria} agrupar={agrupar}
                 categorias={indice.categorias} senador={s.id} />
             </div>

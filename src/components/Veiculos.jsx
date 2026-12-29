@@ -1,10 +1,10 @@
-// Aba "Veículos" dos detalhes: notas de locação de veículos pagas com a cota, agrupadas por
-// veículo, e a comparação do total pago com o valor do veículo na Tabela FIPE.
+// Painel "Veículos alugados" (na categoria de locomoção dos gastos): notas de locação de veículos
+// pagas com a cota, agrupadas por veículo, e a comparação do total pago com o valor na Tabela FIPE.
 import { useEffect, useMemo, useState } from 'react'
-import { useDespesas } from './despesas.js'
-import { Carregando, Erro, NotaAnosAoVivo } from './ui.jsx'
+import { NotaAnosAoVivo } from './ui.jsx'
 import { MESES, data, linkDespesa, moeda, pct } from '../formato.js'
 import { agruparVeiculos, ehLocacaoDeVeiculo } from '../veiculos.js'
+
 import { URL_SITE_FIPE, avaliarVeiculo } from '../fipe.js'
 
 const mesAno = (chave) => {
@@ -15,7 +15,7 @@ const mesAno = (chave) => {
 const numero = (v, casas = 1) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas })
 
 /** Valor FIPE de cada veículo (consultado aos poucos). */
-const useFipe = (veiculos) => {
+export const useFipe = (veiculos) => {
   const [fipe, setFipe] = useState({})
   useEffect(() => {
     let vivo = true
@@ -65,14 +65,14 @@ function Comparacao({ v, f }) {
   )
 }
 
-function Veiculo({ v, f, senador, categorias }) {
+function Veiculo({ v, f, acima, senador, categorias }) {
   const [aberto, setAberto] = useState(false)
   const fornecedores = v.fornecedores.map(([nome, doc]) => `${nome || 'Fornecedor não informado'}${doc ? ` (${doc})` : ''}`).join('; ')
   const ids = [v.placa && `placa ${v.placa.replace(/^(\w{3})/, '$1-')}`, v.renavam && `Renavam ${v.renavam}`, v.chassi && `chassi ${v.chassi}`].filter(Boolean).join(' · ')
   return (
-    <div className="veiculo">
+    <div className={`veiculo${acima ? ' discrepante' : ''}`}>
       <div className="veiculo-cab">
-        <h4>{v.descrito ? <>{v.modelo || 'Modelo não informado'}{v.ano ? <span className="fraco"> · {v.ano}</span> : <span className="fraco"> · ano não informado</span>}</> : 'Notas sem descrição do veículo'}</h4>
+        <h4>{acima && <span className="exclamacao" title="Aluguel acima do valor do veículo na Tabela FIPE" aria-label="Discrepância">!</span>}{v.descrito ? <>{v.modelo || 'Modelo não informado'}{v.ano ? <span className="fraco"> · {v.ano}</span> : <span className="fraco"> · ano não informado</span>}</> : 'Notas sem descrição do veículo'}</h4>
         <div className="fraco">{fornecedores}{ids && <> · {ids}</>}</div>
         <div className="veiculo-periodo">
           {v.inicio === v.fim ? mesAno(v.inicio) : `${mesAno(v.inicio)} a ${mesAno(v.fim)}`} · {v.meses} {v.meses === 1 ? 'mês' : 'meses'} com notas
@@ -110,19 +110,19 @@ function Veiculo({ v, f, senador, categorias }) {
   )
 }
 
-export default function Veiculos({ senador: s, indice }) {
-  const anos = useMemo(() => Object.keys(s.g || {}).map(Number).sort((a, b) => a - b), [s.g])
-  const { dados: linhas, erro, carregando } = useDespesas(s.id, anos)
+/** Veículos alugados (todas as notas de locação) e o valor FIPE de cada um. */
+export const useAnaliseVeiculos = (linhas, categorias) => {
   const veiculos = useMemo(
-    () => agruparVeiculos((linhas || []).filter((l) => ehLocacaoDeVeiculo(l, indice.categorias[l.cat]))),
-    [linhas, indice.categorias]
+    () => agruparVeiculos((linhas || []).filter((l) => ehLocacaoDeVeiculo(l, categorias[l.cat]))),
+    [linhas, categorias]
   )
   const fipe = useFipe(veiculos)
+  const acimaDaFipe = veiculos.filter((v) => fipe[v.chave] && fipe[v.chave].valor && v.total > fipe[v.chave].valor)
+  return { veiculos, fipe, acimaDaFipe }
+}
 
-  if (!anos.length) return <div className="nota">Sem gastos da cota registrados.</div>
-  if (carregando) return <Carregando texto="Carregando as despesas…" />
-  if (erro) return <Erro erro={erro} />
-
+export default function Veiculos({ analise, anos, senador: s, indice }) {
+  const { veiculos, fipe, acimaDaFipe } = analise
   const total = veiculos.reduce((a, v) => a + v.total, 0)
   const notas = veiculos.reduce((a, v) => a + v.notas.length, 0)
   const descritos = veiculos.filter((v) => v.descrito).length
@@ -135,13 +135,20 @@ export default function Veiculos({ senador: s, indice }) {
           na <a href={URL_SITE_FIPE} target="_blank" rel="noreferrer">Tabela FIPE</a> do mês atual.
         </p>
         <NotaAnosAoVivo tipo="ceaps" />
+        {acimaDaFipe.length > 0 && (
+          <div className="alerta-discrepancia" role="alert">
+            <span className="exclamacao" aria-hidden="true">!</span>
+            {acimaDaFipe.length === 1 ? 'Um veículo teve' : `${acimaDaFipe.length} veículos tiveram`} aluguel acima do valor do próprio veículo na Tabela FIPE:{' '}
+            {acimaDaFipe.map((v) => `${v.modelo}${v.ano ? ` ${v.ano}` : ''} (${pct(v.total / fipe[v.chave].valor)})`).join('; ')}.
+          </div>
+        )}
         {veiculos.length === 0 ? <div className="nota nota-esquerda">Nenhuma nota de locação de veículo encontrada.</div> : (
           <h3 className="total-filtro">
             {moeda.format(total)} <span className="fraco">· {notas} {notas === 1 ? 'nota' : 'notas'} · {descritos} {descritos === 1 ? 'veículo identificado' : 'veículos identificados'}</span>
           </h3>
         )}
       </div>
-      {veiculos.map((v) => <Veiculo key={v.chave} v={v} f={fipe[v.chave]} senador={s.id} categorias={indice.categorias} />)}
+      {veiculos.map((v) => <Veiculo key={v.chave} v={v} f={fipe[v.chave]} acima={acimaDaFipe.includes(v)} senador={s.id} categorias={indice.categorias} />)}
       {veiculos.length > 0 && (
         <p className="nota nota-esquerda">
           O valor FIPE é o preço médio de compra do veículo usado. O aluguel pode incluir seguro, manutenção, impostos e

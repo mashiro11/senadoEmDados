@@ -400,3 +400,28 @@ tr.credito td { color: #2f7d4f; }
 .botao-veiculos:hover { background: var(--azul-claro); }
 .botao-veiculos.ativo { background: var(--azul); color: #fff; }
 .painel-veiculos { border-left: 3px solid var(--azul); padding-left: 12px; margin-bottom: 14px; }
+
+/* Exclamação vermelha (discrepância) e painel de combustível */
+.exclamacao { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin: 0 4px; border-radius: 50%; background: #c62828; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; flex: none; }
+.botao-veiculos .exclamacao { margin-right: 0; }
+.botao-veiculos.ativo .exclamacao { box-shadow: 0 0 0 2px #fff; }
+.alerta-discrepancia { display: flex; gap: 6px; align-items: flex-start; border: 1px solid #f2b8b5; background: #fdecea; color: #7f1d1d; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 13px; text-align: left; }
+.alerta-discrepancia .exclamacao { margin: 1px 2px 0 0; }
+.veiculo.discrepante { border-color: #e57373; box-shadow: inset 3px 0 0 #c62828; }
+.veiculo-cab h4 { display: flex; align-items: center; flex-wrap: wrap; }
+tr.linha-discrepante td { background: #fdecea; }
+.combustivel-ano { border-bottom: 1px solid #e3e6ec; text-align: left; }
+.combustivel-ano.discrepante { box-shadow: inset 3px 0 0 #c62828; }
+.combustivel-ano-cab { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 8px 6px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; color: inherit; text-align: left; }
+.combustivel-ano-cab:hover { background: #f3f6fb; }
+.combustivel-ano-alertas { color: #b42318; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.combustivel-meses { padding: 2px 6px 10px 26px; }
+.combustivel-mes { width: 100%; display: grid; grid-template-columns: 90px 1fr 70px 190px; gap: 10px; align-items: center; padding: 3px 4px; background: none; border: 0; border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; color: inherit; text-align: left; }
+.combustivel-mes:hover { background: #f3f6fb; }
+.combustivel-mes-rotulo { display: inline-flex; align-items: center; }
+.combustivel-mes-trilho { position: relative; display: block; height: 12px; background: #f0efea; border-radius: 3px; }
+.combustivel-mes-barra { display: block; height: 100%; background: #6b8fc9; border-radius: 3px; transition: width .3s ease; transform-origin: left; animation: grafico-crescer-h .5s ease-out both; }
+.combustivel-mes.alto .combustivel-mes-barra { background: #c62828; }
+.combustivel-mes-limite { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #c62828; }
+@media (max-width: 600px) { .combustivel-mes { grid-template-columns: 70px 1fr 60px; } .combustivel-mes > :last-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { .combustivel-mes-barra { transition: none; animation: none; } }

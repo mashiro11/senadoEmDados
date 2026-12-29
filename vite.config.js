@@ -30,6 +30,21 @@ const proxySenado = {
 }
 
 // API administrativa do Senado (servidores e remuneração): também sem CORS
+// Planilhas de preços de combustíveis da ANP (gov.br não libera CORS)
+const proxyAnp = {
+  '/anp': {
+    target: 'https://www.gov.br',
+    changeOrigin: true,
+    rewrite: (p) => p.replace(/^\/anp/, '/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/shlp'),
+    secure: false,
+    timeout: 120000,
+    proxyTimeout: 120000,
+    configure: (proxy) => {
+      proxy.on('error', (err, req) => console.error(`[anp] falha ao buscar ${req && req.url}: ${err.code || ''} ${err.message}`))
+    },
+  },
+}
+
 const proxyAdm = {
   '/senado-adm': {
     target: 'https://adm.senado.gov.br/adm-dadosabertos',
@@ -51,9 +66,9 @@ export default defineConfig({
   plugins: [react()],
   build: { sourcemap: false },
   server: {
-    proxy: { ...proxySenado, ...proxyAdm },
+    proxy: { ...proxySenado, ...proxyAdm, ...proxyAnp },
     // No Docker, volumes montados do Windows/macOS não avisam quando um arquivo muda
     watch: process.env.VITE_POLLING === 'true' ? { usePolling: true, interval: 1000 } : undefined,
   },
-  preview: { proxy: { ...proxySenado, ...proxyAdm } },
+  preview: { proxy: { ...proxySenado, ...proxyAdm, ...proxyAnp } },
 })

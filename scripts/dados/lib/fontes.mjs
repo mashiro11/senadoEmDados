@@ -20,6 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { sleep, log } from './util.mjs'
 import { garantirPasta } from './arquivos.mjs'
+import { ARQUIVOS_ANP, URL_ANP } from './anp.mjs'
 
 export const URL_CEAPS = (ano) => `https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_${ano}.csv`
 export const URL_LEGIS = 'https://legis.senado.leg.br/dadosabertos'
@@ -141,6 +142,19 @@ export class Fontes {
 
   servidores() {
     return this.obterJSON('assessores/servidores.json', `${URL_ADM}/api/v1/servidores/servidores/ativos`, { renovar: true, opcional: true })
+  }
+
+  /**
+   * Planilhas mensais de preços de combustíveis da ANP (por estado). A série até 2012 não muda;
+   * a série desde 2013 é renovada a cada execução. [Buffer, ...] (só as que houver).
+   */
+  async anp() {
+    const lista = []
+    for (const arq of ARQUIVOS_ANP) {
+      const buf = await this.obter(`anp/${arq.split('/').pop()}`, URL_ANP + arq, { renovar: !/2001/.test(arq), opcional: true })
+      if (buf) lista.push(buf)
+    }
+    return lista
   }
 
   /** Remuneração do mês mais recente já publicado (o mês corrente costuma sair só no mês seguinte). */

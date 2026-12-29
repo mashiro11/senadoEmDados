@@ -12,6 +12,8 @@ import {
 } from './lib/montar.mjs'
 import { emParalelo, legislaturaDaData, anosDaLegislatura, log } from './lib/util.mjs'
 import { escreverJSON } from './lib/arquivos.mjs'
+import { lerXlsx } from './lib/xlsx.mjs'
+import { montarPrecosAnp } from './lib/anp.mjs'
 
 const AJUDA = `
 Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do Senado.
@@ -115,6 +117,19 @@ const main = async () => {
   })
   log(`Matérias: ${materias.size} senadores`)
 
+  // 4b. Preços de combustíveis da ANP (para o painel de combustível) -----------------------
+  let anp = null
+  try {
+    const planilhas = []
+    for (const buf of await fontes.anp()) planilhas.push(...(await lerXlsx(buf)))
+    if (planilhas.length) {
+      anp = montarPrecosAnp(planilhas)
+      log(`Preços da ANP: ${anp.inicio} a ${anp.fim}`)
+    } else log('Preços da ANP: indisponíveis (sem download nem cache)')
+  } catch (e) {
+    problemas.push(`preços da ANP: ${e.message}`)
+  }
+
   // 5. Arquivos do site ------------------------------------------------------------------
   const geradoEm = new Date().toISOString()
   if (escolhidos) for (const id of [...senadores.keys()]) if (!escolhidos.has(id)) senadores.delete(id)
@@ -158,6 +173,7 @@ const main = async () => {
     conta.assessores++
   }
   tam.indice = escreverJSON(path.join(saida, 'indice.json'), indice)
+  if (anp) tam.anp = escreverJSON(path.join(saida, 'anp.json'), anp)
 
   const bytes = Object.values(tam).reduce((a, b) => a + b, 0)
   const meta = {
@@ -174,6 +190,7 @@ const main = async () => {
     fontes: {
       ceaps: 'https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_<ano>.csv',
       legislativo: 'https://legis.senado.leg.br/dadosabertos',
+      anp: 'https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos',
     },
     parcial: !!(max || filtroAnos),
     problemas,

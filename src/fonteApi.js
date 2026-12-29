@@ -10,6 +10,8 @@
 // (gastos e votações) e as matérias de cada senador são carregados quando pedidos.
 
 import { decodificar, lerTabela } from '../scripts/dados/lib/csv.mjs'
+import { lerXlsx } from '../scripts/dados/lib/xlsx.mjs'
+import { ARQUIVOS_ANP, montarPrecosAnp } from '../scripts/dados/lib/anp.mjs'
 import { legislaturaDaData, sleep } from '../scripts/dados/lib/util.mjs'
 import {
   montarSenadores, montarCeaps, montarVotacoes, montarMaterias, montarIndice, montarMesa, montarMandatos, montarAssessores, comoLista, PRIMEIRA_LEGISLATURA,
@@ -18,6 +20,8 @@ import {
 const LEGIS = (import.meta.env.VITE_LEGIS_URL || 'https://legis.senado.leg.br/dadosabertos').replace(/\/$/, '')
 const TRANSPARENCIA = (import.meta.env.VITE_CEAPS_URL || `${import.meta.env.BASE_URL}senado-transparencia`).replace(/\/$/, '')
 const urlCeaps = (ano) => `${TRANSPARENCIA}/LAI/verba/despesa_ceaps_${ano}.csv`
+// Planilhas de preços de combustíveis da ANP (gov.br, sem CORS): proxy /anp
+const ANP = (import.meta.env.VITE_ANP_URL || `${import.meta.env.BASE_URL}anp`).replace(/\/$/, '')
 // API administrativa (servidores e remuneração): também sem CORS, passa pelo proxy /senado-adm
 const ADM = (import.meta.env.VITE_ADM_URL || `${import.meta.env.BASE_URL}senado-adm`).replace(/\/$/, '')
 
@@ -213,6 +217,25 @@ export class FonteApi {
     })
   }
 
+  /** Preços de combustíveis da ANP (planilhas mensais por estado), para o painel de combustível. */
+  carregarAnp() {
+    if (this.brutos.anp) return Promise.resolve(this.brutos.anp)
+    if (!this.anpPromessa) {
+      this.anpPromessa = (async () => {
+        const planilhas = []
+        for (const arq of ARQUIVOS_ANP) {
+          const r = await fetch(`${ANP}/${arq}`)
+          if (!r.ok) throw new Error(`preços da ANP: ${r.status} (proxy /anp ausente?)`)
+          planilhas.push(...(await lerXlsx(await r.arrayBuffer())))
+        }
+        this.brutos.anp = montarPrecosAnp(planilhas)
+        return this.brutos.anp
+      })()
+      this.anpPromessa.catch(() => { this.anpPromessa = null })
+    }
+    return this.anpPromessa
+  }
+
   /** Remuneração do mês mais recente publicado (tenta o mês atual e os três anteriores). */
   carregarRemuneracoes() {
     if (this.brutos.remuneracoes) return Promise.resolve()
@@ -282,6 +305,7 @@ export class FonteApi {
       const a = this.montado.assessores.get(m[1])
       return a ? { mes: a.mes, lista: a.lista } : { mes: '', lista: [] }
     }
+    if (caminho === 'anp.json') return this.carregarAnp()
     if (caminho === 'indice.json') return this.indice
     if (caminho === 'meta.json') return null
     throw new Error(`caminho desconhecido: ${caminho}`)

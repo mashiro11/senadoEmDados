@@ -438,3 +438,70 @@ test('locação de veículos: notas agrupadas por veículo e modelo na FIPE (cas
   assert.equal(anoFipe([{ codigo: '2022-3' }], 2023, 'X'), null)
   assert.equal(valorFipe('R$ 234.753,00'), 234753)
 })
+
+test('planilha da ANP (XLSX) -> preços mensais por estado', async () => {
+  const { lerXlsx, dataDoExcel } = await import('../scripts/dados/lib/xlsx.mjs')
+  const { montarPrecosAnp, precoAnp } = await import('../scripts/dados/lib/anp.mjs')
+  const { planilhaAnp } = await import('./dados/xlsx-minimo.mjs')
+  const nov2026 = 46327 // 01/11/2026 no Excel
+  assert.equal(dataDoExcel(nov2026), '2026-11-01')
+  const xlsx = planilhaAnp([
+    [nov2026, 'GASOLINA COMUM', 'NORDESTE', 'ALAGOAS', 300, 'R$/l', 6.54, 0.2, 6.1, 7.67],
+    [nov2026, 'OLEO DIESEL', 'NORDESTE', 'ALAGOAS', 200, 'R$/l', 6.9, 0.2, 6.5, 7.9],
+    [nov2026, 'OLEO DIESEL S10', 'NORDESTE', 'ALAGOAS', 200, 'R$/l', 7.32, 0.2, 6.9, 8.09],
+    [nov2026 - 30, 'GASOLINA COMUM', 'CENTRO OESTE', 'DISTRITO FEDERAL', 100, 'R$/l', 6.5, 0.1, 6.2, 6.89],
+    [nov2026, 'GLP', 'NORDESTE', 'ALAGOAS', 100, 'R$/13kg', 110, 5, 100, 130],
+  ])
+  const planilhas = await lerXlsx(xlsx)
+  assert.equal(planilhas[0].nome, 'ESTADOS - DESDE JANEIRO DE 2013')
+  assert.equal(planilhas[0].linhas[2][6], 'PREÇO MÉDIO REVENDA')
+  const p = montarPrecosAnp(planilhas, '2026-09')
+  assert.equal(p.fim, '2026-11')
+  assert.deepEqual(p.ufs.AL.gasolina, [null, null, [6.54, 7.67]])
+  assert.deepEqual(p.ufs.AL.diesel.at(-1), [7.32, 8.09]) // S10 tem prioridade
+  assert.deepEqual(p.ufs.DF.gasolina, [null, [6.5, 6.89], null])
+  // mês sem pesquisa: o mais próximo; depois do fim: o último
+  assert.deepEqual(precoAnp(p, 'DF', 'gasolina', 2026, 12), { media: 6.5, maximo: 6.89, mes: '2026-10' })
+  assert.deepEqual(precoAnp(p, 'AL', 'gasolina', 2027, 3), { media: 6.54, maximo: 7.67, mes: '2026-11' })
+  assert.equal(precoAnp(p, 'AL', 'etanol', 2026, 11), null)
+})
+
+test('combustível: notas, litros, preço por litro e alertas', async () => {
+  const { ehCombustivel, produtoDaNota, litrosEPreco, analisarCombustivel, temDiscrepanciaCombustivel, LIMITE_LITROS_MES } = await import('../src/combustivel.js')
+  const precos = JSON.parse((await import('node:fs')).readFileSync(new URL('./dados/anp-al-df.json', import.meta.url)))
+  const LOC = 'Locomoção, hospedagem, alimentação, combustíveis e lubrificantes'
+  const l = (ano, mes, valor, det, forn = 'AUTO POSTO X') => ({ ano, mes, valor, det, forn: [forn, '00.000.000/0001-00'], cat: 0, cod: `${ano}${mes}${valor}` })
+  // quais notas entram
+  assert.equal(ehCombustivel(l(2026, 1, 300, 'Combustível para Veículos'), LOC), true)
+  assert.equal(ehCombustivel(l(2026, 1, 300, '', 'Posto Sao Benedito Petroleo'), LOC), true)
+  assert.equal(ehCombustivel(l(2026, 1, 9000, 'Despesa com combustível para abastecimento de aeronave', 'VIBRA ENERGIA S.A.'), LOC), false)
+  assert.equal(ehCombustivel(l(2026, 1, 10000, 'Locação de veículo modelo Pajero, ano 2023', 'NORDEST LOCACOES'), LOC), false)
+  assert.equal(ehCombustivel(l(2026, 1, 300, 'Hospedagem'), LOC), false)
+  assert.equal(ehCombustivel(l(2026, 1, 300, 'Combustível'), 'Divulgação da atividade parlamentar'), false)
+  // combustível e litros escritos na nota (casos reais)
+  assert.deepEqual(produtoDaNota('46,63 litros de oleo diesel s10'), { produto: 'diesel', presumido: false })
+  assert.deepEqual(produtoDaNota('Combustível'), { produto: 'gasolina', presumido: true })
+  assert.deepEqual(litrosEPreco('Referente a despesa com 22,733 litros de gasolina comum, valor do litro R$ 4,399, para o Senador', 100), { litros: 22.733, preco: 4.399 })
+  assert.deepEqual(litrosEPreco('25 L DE GASOLINA COMUM', 139.01), { litros: 25, preco: 5.56 })
+  assert.deepEqual(litrosEPreco('Combustível para Veículos', 300), { litros: null, preco: null })
+
+  const notas = [
+    l(2026, 11, 3000, 'Combustível para veículos mensal no Estado.'), // 3000 / máx(6,54 AL; 6,53 DF) ≈ 459 L
+    l(2026, 10, 2000, 'Combustível'), l(2026, 10, 1500, 'Combustível'), // 3500 / 6,66 ≈ 526 L -> mês alto
+    l(2026, 9, 99, '10L DE GASOLINA'), // R$ 9,90/l, acima do máximo da ANP (7,67 em AL)
+    l(2026, 9, 64, '10 litros de gasolina comum'), // R$ 6,40/l, normal
+  ]
+  const a = analisarCombustivel(notas, precos, 'AL')
+  assert.equal(a.notas.length, 5)
+  assert.equal(a.meses.length, 3)
+  const nov = a.meses.find((m) => m.mes === '2026-11')
+  assert.ok(Math.abs(nov.litros - 3000 / 6.54) < 0.01)
+  assert.equal(nov.alto, false)
+  assert.deepEqual(a.mesesAltos.map((m) => m.mes), ['2026-10'])
+  assert.equal(a.precoAcima.length, 1)
+  assert.equal(a.precoAcima[0].precoLitro, 9.9)
+  assert.equal(a.comLitros, 2)
+  assert.equal(temDiscrepanciaCombustivel(a), true)
+  assert.equal(temDiscrepanciaCombustivel(analisarCombustivel([notas[0]], precos, 'AL')), false)
+  assert.equal(LIMITE_LITROS_MES, 500)
+})

@@ -48,10 +48,17 @@ sem servidor nem banco de dados.
 - **Suplentes**: o cartão indica de quem o senador é suplente; a tela de detalhes mostra o titular substituído
   (com link), por que ele deixou o exercício (licença, renúncia, falecimento...) e os períodos em que o suplente
   exerceu o mandato, com a data de início e de término da suplência, a partir do histórico de mandatos da API legislativa.
-- **Veículos alugados** (botão na aba de gastos, acima da lista de notas): as notas de locação de veículo pagas com a cota, agrupadas por veículo
-  (placa, Renavam, chassi ou modelo e ano escritos nas notas), com o total pago comparado ao valor do veículo na
-  Tabela FIPE do mês (consultada no navegador pela API pública da Parallelum, com cache por mês). A escolha do modelo
-  na FIPE é automática e aparece em cada comparação (`src/veiculos.js`, `src/fipe.js`).
+- **Veículos alugados e Combustível** (botões na categoria de locomoção dos gastos, acima da lista de notas; usam
+  todos os anos). Uma exclamação vermelha no botão indica discrepância:
+  - *Veículos alugados*: as notas de locação agrupadas por veículo (placa, Renavam, chassi ou modelo e ano), com o
+    total pago comparado ao valor do veículo na Tabela FIPE do mês (API pública da Parallelum, consultada no
+    navegador, com cache por mês). Discrepância: aluguel total acima do valor FIPE do veículo.
+  - *Combustível*: as notas de combustível (sem aeronaves) comparadas com o levantamento de preços da ANP (média e
+    máximo mensais por estado). Os litros vêm da nota quando ela informa; senão são estimados pelo preço médio do
+    estado do senador ou do DF (o maior). Discrepâncias: preço por litro da nota acima do máximo da ANP (2% de
+    tolerância) e mês com mais de 500 litros (`LIMITE_LITROS_MES` em `src/combustivel.js`).
+  - O gerador baixa as planilhas mensais por estado da ANP e publica `dados/anp.json`; no modo ao vivo elas vêm pelo
+    proxy `/anp` (Vite e nginx). Leitor de XLSX sem dependências em `scripts/dados/lib/xlsx.mjs`.
 - **Cores das categorias**: as mesmas do posicionamento-parlamentares, pelo tipo de gasto equivalente da
   cota da Câmara (ex.: "Divulgação da atividade parlamentar" em azul, aluguel de escritório = "Manutenção de
   escritório" em rosa); a tabela de equivalências está em `src/formato.js` (`EQUIVALENCIAS_CAMARA`).
