@@ -10,6 +10,7 @@ import { cotaAtual } from '../cota.js'
 
 export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
   const [aba, setAba] = useState('gastos')
+  const [rolou, setRolou] = useState(false) // sombra sob o resumo fixo depois de rolar
   const caixa = useRef(null)
 
   useEffect(() => {
@@ -27,10 +28,11 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
   const legs = s.leg && s.leg.length ? s.leg.map((l) => `${l}ª`).join(', ') : null
 
   return (
-    <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+    <div className={`modal-fundo${rolou ? ' rolou' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onFechar()}
+      onScroll={(e) => setRolou(e.currentTarget.scrollTop > 30)}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={s.n} tabIndex={-1} ref={caixa}>
-        <button type="button" className="modal-fechar" onClick={onFechar} aria-label="Fechar">×</button>
-        <header className="detalhe-cab">
+        {/* Resumo do senador: fica fixo no topo ao rolar os detalhes */}
+        <header className="detalhe-cab detalhe-fixo">
           <Foto senador={s} tamanho={88} />
           <div>
             <h2>{s.n}</h2>
@@ -43,6 +45,11 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
               {!s.md && s.pa && s.pa !== 'Titular' ? ` · ${s.pa}` : ''}
             </div>
             {s.b && <div className="fraco">{s.b}</div>}
+          </div>
+          <button type="button" className="modal-fechar" onClick={onFechar} aria-label="Fechar">×</button>
+        </header>
+        <div className="detalhe-cab-resto">
+          <div>
             {legs && <div className="fraco">Legislaturas: {legs}</div>}
             {resumoMandatos(s.md) && (
               <div className="fraco">
@@ -65,7 +72,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
             <Suplencia senador={s} indice={indice} />
             {s.sc && <div className="aviso-linha">Nome encontrado só nos gastos da cota: não foi identificado na lista de senadores da API.</div>}
           </div>
-        </header>
+        </div>
 
         <Segmentado rotulo="Seção" valor={aba} onChange={setAba} opcoes={[
           ['gastos', 'Gastos da cota'],

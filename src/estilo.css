@@ -425,3 +425,20 @@ tr.linha-discrepante td { background: #fdecea; }
 .combustivel-mes-limite { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #c62828; }
 @media (max-width: 600px) { .combustivel-mes { grid-template-columns: 70px 1fr 60px; } .combustivel-mes > :last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { .combustivel-mes-barra { transition: none; animation: none; } }
+
+/* Detalhes: o resumo do parlamentar (foto, nome, selos, partido, bloco) fica fixo no topo ao rolar */
+.modal { padding-top: 0; }
+.detalhe-fixo { position: sticky; top: -24px; z-index: 5; background: #fff; margin: 0 -20px 0; padding: 18px 56px 10px 20px; border-radius: 12px 12px 0 0; border-bottom: 1px solid transparent; }
+.modal-fundo.rolou .detalhe-fixo { border-bottom-color: #e3e2dc; box-shadow: 0 6px 12px -8px rgba(20, 24, 30, .25); border-radius: 0; }
+.detalhe-fixo .modal-fechar { top: 18px; right: 14px; }
+.detalhe-cab-resto { display: flex; margin: 0 0 12px; padding-left: 104px; font-size: 14px; }
+.detalhe-cab-resto > div { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 600px) { .detalhe-cab-resto { padding-left: 0; } }
+@media (max-width: 600px) {
+  .detalhe-fixo { top: 0; flex-direction: row; gap: 10px; padding: 12px 52px 8px 12px; margin: 0 -12px; border-radius: 0; }
+  .detalhe-fixo .foto { width: 56px !important; height: 70px !important; }
+  .detalhe-fixo h2 { font-size: 18px; }
+  .detalhe-fixo .modal-fechar { top: 10px; right: 8px; }
+}
+.detalhe-fixo > div { min-width: 0; }
+@media (max-width: 600px) { .detalhe-fixo .selo-mandato { white-space: normal; } }
