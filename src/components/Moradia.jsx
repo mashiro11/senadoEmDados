@@ -1,7 +1,7 @@
 // Detalhes do senador: moradia em Brasília (auxílio-moradia ou apartamento funcional), ano a ano,
 // pela página "Recursos utilizados" do Portal da Transparência do Senado e pelo relatório do mês.
 import { moeda } from '../formato.js'
-import { AUXILIO_MORADIA } from '../custoMandato.js'
+import { AUXILIO_MORADIA, REAJUSTES_2027, estimativa2027 } from '../custoMandato.js'
 
 const URL_PAGINA = (id, ano) => `https://www6g.senado.leg.br/transparencia/sen/${id}/?ano=${ano}`
 const URL_RELATORIO = 'https://www12.senado.leg.br/transparencia/sen/coapat/auxilio-moradia-e-imoveis-funcionais'
@@ -64,7 +64,9 @@ export default function Moradia({ senador: s, geradoEm }) {
           </p>
         )}
         <p className="nota nota-esquerda">
-          Quem não ocupa apartamento funcional pode receber o auxílio-moradia. Contagem de meses de cada ano conforme a página do
+          Quem não ocupa apartamento funcional pode receber o auxílio-moradia. A partir de 01/02/2027, o limite passa a cerca de{' '}
+          {moeda.format(estimativa2027(AUXILIO_MORADIA, 'auxilioMoradia'))} (<a href={REAJUSTES_2027.auxilioMoradia.url} target="_blank" rel="noreferrer">{REAJUSTES_2027.auxilioMoradia.ato}</a>,
+          IPCA desde 2015; estimativa até {REAJUSTES_2027.ipcaAte}). Contagem de meses de cada ano conforme a página do
           senador no Portal da Transparência do Senado (clique no ano para ver o mês a mês){bn.m && <>; situação de {mesRef} pelo{' '}
           <a href={URL_RELATORIO} target="_blank" rel="noreferrer">relatório mensal do Senado</a></>}.
         </p>

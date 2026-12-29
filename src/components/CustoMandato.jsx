@@ -7,13 +7,28 @@ import { HISTORICO_COTA, HISTORICO_GABINETE, dataBR } from '../historico.js'
 import { resumoCotaAtual } from '../cota.js'
 import { verbaGabinete } from '../gabinete.js'
 import {
-  AUXILIO_MORADIA, CONFERIDO_EM, EMENDAS, FONTES_SUBSIDIO, HISTORICO_SUBSIDIO, PARTES_ORCAMENTO,
+  AUXILIO_MORADIA, CONFERIDO_EM, REAJUSTES_2027, estimativa2027, EMENDAS, FONTES_SUBSIDIO, HISTORICO_SUBSIDIO, PARTES_ORCAMENTO,
   SUBSIDIO_ATUAL, URL_AUXILIO_MORADIA, estimarLiquido,
 } from '../custoMandato.js'
 import { ValorDaCota } from './ResumoGeral.jsx'
 import VerbaGabinete from './VerbaGabinete.jsx'
 
 const milhoes = (v) => `R$ ${(v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} milhões`
+const pctBR = (f) => `+${((f - 1) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`
+
+/** Aviso de reajuste oficializado que vale a partir de 2027 (valor estimado até o IPCA de dezembro sair). */
+function Reajuste2027({ item, atual, rotulo }) {
+  const r = REAJUSTES_2027[item]
+  return (
+    <div className="reajuste-2027">
+      <strong>A partir de {dataBR(REAJUSTES_2027.desde)}:</strong> {rotulo || 'valor'} de cerca de{' '}
+      <strong>{moeda.format(estimativa2027(atual, item))}</strong> ({pctBR(r.fator)}), pelo{' '}
+      <a href={r.url} target="_blank" rel="noreferrer">{r.ato}</a>: {r.regra}. Estimativa com o IPCA até {REAJUSTES_2027.ipcaAte};
+      o valor final depende do IPCA de dezembro, que o IBGE divulga em janeiro.
+    </div>
+  )
+}
+
 const variacao = (x) => `+${(x * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
 
 function ParteOrcamento({ parte, longa = false }) {
@@ -172,14 +187,21 @@ export default function CustoMandato({ indice, onAbrir }) {
 
       <Item titulo="Benefícios" parte="beneficio" aberto={aberto === 'beneficios'} onAlternar={alternar('beneficios')}
         mensal={`até ${moeda.format(AUXILIO_MORADIA)}`} anual={`até ${moeda.format(AUXILIO_MORADIA * 12)}`} desde={dataBR(CONFERIDO_EM)} rotuloData="valor conferido em"
-        notaValor="Auxílio-moradia, para quem não usa apartamento funcional; plano de saúde e ajuda de custo à parte.">
+        notaValor={<>Auxílio-moradia, para quem não usa apartamento funcional; plano de saúde e ajuda de custo à parte.
+          {' '}<Reajuste2027 item="auxilioMoradia" atual={AUXILIO_MORADIA} rotulo="auxílio-moradia" /></>}>
         <DetalhesBeneficios />
       </Item>
 
       <Item titulo="Cota parlamentar (CEAPS)" parte="funcionamento" aberto={aberto === 'cota'} onAlternar={alternar('cota')}
         mensal={moeda.format(cota.media)} anual={moeda.format(cota.mediaAnual)} desde={dataBR(ultimaCota.data)}
-        notaValor={`Média dos estados; de ${moeda.format(cota.menor[1])} a ${moeda.format(cota.maior[1])} por mês, conforme o estado. Reembolso de despesas comprovadas, não é salário.`}>
+        notaValor={<>Média dos estados; de {moeda.format(cota.menor[1])} a {moeda.format(cota.maior[1])} por mês, conforme o estado. Reembolso de despesas comprovadas, não é salário.
+          {' '}<Reajuste2027 item="cota" atual={cota.media} rotulo="média" /></>}>
         <ValorDaCota />
+        <p className="nota nota-esquerda">
+          Reajuste de {dataBR(REAJUSTES_2027.desde)} por estado (estimativa): de {moeda.format(estimativa2027(cota.menor[1], 'cota'))} a{' '}
+          {moeda.format(estimativa2027(cota.maior[1], 'cota'))} por mês. O <a href={REAJUSTES_2027.usoDaCota.url} target="_blank" rel="noreferrer">{REAJUSTES_2027.usoDaCota.ato}</a>{' '}
+          {REAJUSTES_2027.usoDaCota.regra}, sem aumentar o valor total da cota.
+        </p>
       </Item>
 
       <Item titulo="Verba de gabinete" parte="pessoal" aberto={aberto === 'verba'} onAlternar={alternar('verba')}

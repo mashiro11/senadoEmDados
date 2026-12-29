@@ -494,3 +494,4 @@ tr.linha-discrepante td { background: #fdecea; }
 .moradia-corpo { margin: 6px 0 4px; }
 .tabela-moradia { max-width: 460px; }
 .tabela-moradia td.moradia-usou { font-weight: 600; }
+.reajuste-2027 { display: block; margin-top: 3px; padding: 3px 8px; border-left: 3px solid #b26b00; background: #fff8ec; color: var(--tinta); border-radius: 0 4px 4px 0; }

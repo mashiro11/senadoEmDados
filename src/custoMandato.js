@@ -115,3 +115,31 @@ export const EMENDAS = {
   proximo: { ano: 2027, porSenador: 79.4e6, porDeputado: 43.2e6, etapa: 'primeira versão do relatório do projeto de lei orçamentária, divulgada em 26/11/2026; o valor final depende da votação' },
   urlConsulta: 'https://portaldatransparencia.gov.br/emendas',
 }
+
+// ---------------------------------------------------------------------------------------
+// Reajustes já oficializados que valem a partir de 1º/02/2027 (atos do Presidente do Senado,
+// ad referendum da Comissão Diretora, publicados no Boletim Administrativo nº 10550, de 22/12/2026).
+// Os atos fixam o índice, não o valor: o valor final depende do IPCA de dezembro de 2026 (divulgado
+// pelo IBGE em janeiro de 2027). As estimativas usam o IPCA oficial até novembro de 2026 (IBGE,
+// tabela 1737, número-índice: dez/2014 = 4.059,86; fev/2025 = 7.205,03; nov/2026 = 7.734,33).
+// ---------------------------------------------------------------------------------------
+const NORMA = (id) => `https://adm.senado.leg.br/normas/ui/pub/normaConsultada?idNorma=${id}`
+export const REAJUSTES_2027 = {
+  desde: '2027-02-01',
+  ipcaAte: 'novembro de 2026',
+  auxilioMoradia: {
+    ato: 'Ato do Presidente nº 23/2026', url: NORMA(14386062), assinatura: '2026-12-17',
+    regra: 'IPCA acumulado de janeiro de 2015 a dezembro de 2026 (o valor de R$ 5.500 não era corrigido desde 2015)',
+    fator: 7734.33 / 4059.86,
+  },
+  cota: {
+    ato: 'Ato do Presidente nº 24/2026', url: NORMA(14386064), assinatura: '2026-12-17',
+    regra: 'IPCA acumulado de março de 2025 a dezembro de 2026',
+    fator: 7734.33 / 7205.03,
+  },
+  usoDaCota: {
+    ato: 'Ato do Presidente nº 25/2026', url: NORMA(14386069), assinatura: '2026-12-21',
+    regra: 'permite usar a cota para contratar serviços de inteligência artificial e de computação em nuvem, até 25% da menor cota estadual por mês',
+  },
+}
+export const estimativa2027 = (valor, item) => Math.round(valor * REAJUSTES_2027[item].fator * 100) / 100
