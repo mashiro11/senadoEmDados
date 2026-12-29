@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { BarraCategorias, CargoMesa, Colunas } from './ui.jsx'
 import { HistoricoComDocumento } from './Historico.jsx'
 import { HISTORICO_COTA } from '../historico.js'
-import { ESTADOS, corCategoria, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
+import { ESTADOS, corCategoria, dataHora, moeda, moedaCurta, pct, rotuloCategoria } from '../formato.js'
 import { ATO_ATUAL, URL_ATO_ATUAL, URL_ATO_2023, VIGENCIA_ATUAL, cotaAtual, resumoCotaAtual } from '../cota.js'
 
 export default function ResumoGeral({ indice, lista, ano, anosDisponiveis, onAno, escopoTexto, onAbrir }) {
+  const [aberto, setAberto] = useState(false)
   const { partes, total, comGasto, emExercicio, top } = useMemo(() => {
     const m = new Map()
     let total = 0
@@ -47,6 +48,22 @@ export default function ResumoGeral({ indice, lista, ano, anosDisponiveis, onAno
     <section className="painel resumo" aria-label="Resumo geral">
       <h2 className="secao-titulo">Cota parlamentar (CEAPS)</h2>
 
+      {/* Resumo: total do ano escolhido (por padrão, o último) e a data da atualização; o restante em "Detalhes" */}
+      <div className="resumo-cota-linha">
+        <div>
+          <div className="resumo-cota-total">Total da cota no ano {ano}: <strong>{moeda.format(total)}</strong></div>
+          <div className="nota nota-esquerda">
+            {indice.atualizacaoCeaps && indice.atualizacaoCeaps[ano]
+              ? <>Última atualização: {indice.atualizacaoCeaps[ano]} (dados do Senado)</>
+              : <>Última atualização: {dataHora(indice.geradoEm)}</>}
+          </div>
+        </div>
+        <button type="button" className={`botao-detalhes${aberto ? ' ativo' : ''}`} aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
+          {aberto ? 'Ocultar' : 'Detalhes'}
+        </button>
+      </div>
+
+      {aberto && <>
       <div className="grafico-principal">
         <h3>Total da cota por ano <span className="fraco">· clique num ano para ver as categorias e os maiores gastos daquele ano</span></h3>
         <Colunas itens={porAno} selecionado={ano} onSelect={onAno} categorias={indice.categorias} formatar={(v) => moeda.format(v)} />
@@ -111,8 +128,8 @@ export default function ResumoGeral({ indice, lista, ano, anosDisponiveis, onAno
         </div>
 
       </div>
+      </>}
 
-      <ValorDaCota />
     </section>
   )
 }
@@ -130,12 +147,12 @@ const variacao = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toLocaleString('pt-BR',
 
 const UF_NOME = (uf) => ESTADOS[uf] || uf
 
-function ValorDaCota() {
+/** Valor da cota de cada senador: resumo, histórico e tabela por estado (aberto em "Detalhes" no topo). */
+export function ValorDaCota() {
   const r = resumoCotaAtual()
   const nome = (uf) => `${ESTADOS[uf] || uf}`
   return (
     <div className="cota-valor">
-      <h3>Valor da cota por senador</h3>
       <div className="numeros">
         <div>
           <strong>{moeda.format(r.media)}</strong>

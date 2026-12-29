@@ -6,7 +6,8 @@ import { HistoricoComDocumento } from './Historico.jsx'
 import { HISTORICO_GABINETE } from '../historico.js'
 import { CARGOS, LIMITE_COMISSIONADOS, REFERENCIA, URL_REGULAMENTO, URL_TABELA, valorCargo, verbaGabinete } from '../gabinete.js'
 
-export default function VerbaGabinete({ indice, onAbrir }) {
+// embutido: dentro dos detalhes do painel do topo (sem a moldura e o título próprios)
+export default function VerbaGabinete({ indice, onAbrir, embutido = false }) {
   const v = verbaGabinete()
   const atual = useMemo(() => {
     const l = indice.senadores.filter((s) => s.ex && s.as)
@@ -18,8 +19,8 @@ export default function VerbaGabinete({ indice, onAbrir }) {
   }, [indice])
 
   return (
-    <section className="painel verba-gabinete" aria-label="Assessores e verba de gabinete">
-      <h2 className="secao-titulo">Assessores e verba de gabinete</h2>
+    <section className={embutido ? 'verba-gabinete' : 'painel verba-gabinete'} aria-label="Assessores e verba de gabinete">
+      {!embutido && <h2 className="secao-titulo">Assessores e verba de gabinete</h2>}
       <p className="nota">Quantos assessores cada senador pode contratar e quanto o gabinete pode gastar com eles (salários pagos pelo Senado, fora da cota parlamentar).</p>
 
       <div className="numeros">

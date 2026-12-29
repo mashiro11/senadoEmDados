@@ -505,3 +505,59 @@ test('combustível: notas, litros, preço por litro e alertas', async () => {
   assert.equal(temDiscrepanciaCombustivel(analisarCombustivel([notas[0]], precos, 'AL')), false)
   assert.equal(LIMITE_LITROS_MES, 500)
 })
+
+test('moradia: leitura da página do senador, anos disponíveis, redirecionamento e relatório do mês', async () => {
+  const { lerUsoDeBeneficios, lerAnoDaPagina, lerAnosDisponiveis, coletarBeneficios, lerRelatorioDoMes, chaveNome } = await import('../scripts/dados/lib/beneficios.mjs')
+  // trecho no formato da página "Recursos utilizados" (www6g.senado.leg.br/transparencia/sen/<código>/?ano=<ano>)
+  const pagina = (nome, ano, aux, imovel, anos) => `<html><head><title>Recursos Utilizados por\r\n\t${nome} em\r\n\t${ano} - Transparência e Prestação de Contas</title></head><body>
+    ${anos.map((a) => `<a href="https://www6g.senado.leg.br/transparencia/sen/1/?ano=${a}#conteudo_transparencia">${a}</a>`).join('')}
+    <table class="table table-striped"><caption class="sr-only">Uso de Benefícios</caption><thead><tr><th>Benefício</th><th>Utilização</th></tr></thead>
+    <tbody><tr><td>Auxílio-Moradia</td><td>\n\t\t${aux}\n\t</td></tr>
+    <tr><td>Imóvel Funcional</td><td>\n\t\t${imovel}</td></tr></tbody></table><h2>Pessoal</h2></body></html>`
+  const link = (n) => `<a href="beneficios/?numeroFuncional=1&amp;ano=2026" data-toggle="modal">Utilizou (em ${n} ${n === 1 ? 'mês' : 'meses'})</a>`
+
+  assert.deepEqual(lerUsoDeBeneficios(pagina('Alan Rick', 2026, 'Não utilizou', link(11), [])), [0, 11])
+  assert.deepEqual(lerUsoDeBeneficios(pagina('X', 2026, link(1), 'Não utilizou', [])), [1, 0])
+  assert.deepEqual(lerUsoDeBeneficios(pagina('X', 2026, 'Utilizou', 'Não utilizou', [])), [null, 0])
+  assert.equal(lerUsoDeBeneficios('<html>sem quadro</html>'), null)
+  assert.equal(lerAnoDaPagina(pagina('Alan Rick', 2023, '', '', [])), 2023)
+  assert.deepEqual(lerAnosDisponiveis(pagina('X', 2026, '', '', [2026, 2023, 2024, 2025, 2024])), [2023, 2024, 2025, 2026])
+
+  // senador com mandato desde 2024; a página de um ano inválido redireciona para o ano mais recente
+  const paginas = {
+    2024: pagina('Y', 2024, link(10), 'Não utilizou', [2024, 2025, 2026]),
+    2025: pagina('Y', 2025, 'Não utilizou', link(12), [2024, 2025, 2026]),
+    2026: pagina('Y', 2026, 'Não utilizou', link(11), [2024, 2025, 2026]),
+  }
+  const pedidos = []
+  const baixarTexto = async (url) => {
+    pedidos.push(url)
+    const m = url.match(/\?ano=(\d{4})$/)
+    const ano = m ? Number(m[1]) : 2026
+    return paginas[ano] || paginas[2026]
+  }
+  const r = await coletarBeneficios({ codigo: 9, baixarTexto, renovarDesde: 2026, anoAtual: 2026 })
+  assert.deepEqual(r.anos, { 2024: [10, 0], 2025: [0, 12], 2026: [0, 11] })
+  assert.deepEqual(r.disponiveis, [2024, 2025, 2026])
+  assert.equal(pedidos.length, 3) // página sem ano (2026) + 2024 + 2025, sem pedir 2026 de novo
+
+  // segunda execução: só o ano atual é consultado de novo (os anteriores vêm do cache)
+  pedidos.length = 0
+  const r2 = await coletarBeneficios({ codigo: 9, baixarTexto, anterior: r, renovarDesde: 2026, anoAtual: 2026 })
+  assert.deepEqual(r2.anos, r.anos)
+  assert.equal(pedidos.length, 1)
+  // ex-senador já em cache: nada é consultado
+  pedidos.length = 0
+  await coletarBeneficios({ codigo: 9, baixarTexto, anterior: r, renovarDesde: Infinity, anoAtual: 2026 })
+  assert.equal(pedidos.length, 0)
+  // ano pedido que redireciona para outro não é aceito
+  const r3 = await coletarBeneficios({ codigo: 9, baixarTexto, anterior: { anos: {}, disponiveis: [2019, 2026] }, renovarDesde: 2026, anoAtual: 2026 })
+  assert.equal(r3.anos[2019], undefined)
+
+  const mes = lerRelatorioDoMes({ statusCode: 200, data: [
+    { nomeParlamentar: 'ESPERIDIÃO AMIN', estadoEleito: 'SC', partidoEleito: 'PP', auxilioMoradia: 'S', imovelFuncional: 'N' },
+    { nomeParlamentar: 'RENZO BRAZ ', estadoEleito: 'MG', partidoEleito: 'PP', auxilioMoradia: 'S', imovelFuncional: 'N' },
+  ] })
+  assert.deepEqual(mes.get(chaveNome('Esperidião Amin', 'SC')), { auxilio: true, imovel: false })
+  assert.ok(mes.get(chaveNome('Renzo Braz', 'MG')))
+})

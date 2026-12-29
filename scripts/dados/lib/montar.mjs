@@ -2,6 +2,7 @@
 // Funções puras (sem rede nem disco), para poderem ser testadas com as amostras em fixtures/.
 
 import { lerTabela } from './csv.mjs'
+import { chaveNome } from './beneficios.mjs'
 import {
   arr, normalizar, slug, tituloCase, cortar, numeroBR, dataISO, centavos, legislaturaDaData,
 } from './util.mjs'
@@ -607,7 +608,15 @@ export const montarAssessores = (servidores, remuneracoes, senadores, problemas 
 // Índice (todos os senadores, com os totais) — o único arquivo lido ao abrir o site
 // -----------------------------------------------------------------------------------------
 
-export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], mandatos = new Map(), assessores = new Map(), legAtual, geradoEm }) => {
+const moradiaDoSenador = (s, beneficios, relatorio) => {
+  const b = beneficios.get(s.id)
+  const doMes = relatorio.get(chaveNome(s.nome, s.uf)) || (s.nomeCompleto ? relatorio.get(chaveNome(s.nomeCompleto, s.uf)) : undefined)
+  const a = b && b.anos && Object.keys(b.anos).length ? b.anos : undefined
+  if (!a && !doMes) return undefined
+  return { a, m: doMes ? [doMes.auxilio ? 1 : 0, doMes.imovel ? 1 : 0] : undefined }
+}
+
+export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], mandatos = new Map(), assessores = new Map(), beneficios = new Map(), relatorioMoradia = new Map(), legAtual, geradoEm }) => {
   const naMesa = new Map(mesa.map((m) => [m.id, m]))
   const anosCeaps = new Set()
   const lista = []
@@ -658,6 +667,9 @@ export const montarIndice = ({ senadores, ceaps, votacoes, materias, mesa = [], 
       }])) : undefined,
       as: assessores.has(s.id) ? assessores.get(s.id).resumo : undefined,
       mt: mat && mat.resumo.total ? mat.resumo : undefined,
+      // moradia em Brasília: a = { ano: [meses de auxílio-moradia, meses de imóvel funcional] }
+      // (0 = não utilizou; null = utilizou, sem o número de meses); m = relatório do mês [auxílio, imóvel] (1/0)
+      bn: moradiaDoSenador(s, beneficios, relatorioMoradia),
     })
   }
   lista.sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'))

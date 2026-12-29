@@ -4,6 +4,7 @@ import Gastos from './Gastos.jsx'
 import Votacoes from './Votacoes.jsx'
 import Materias from './Materias.jsx'
 import Assessores from './Assessores.jsx'
+import Moradia from './Moradia.jsx'
 import Suplencia from './Suplencia.jsx'
 import { ESTADOS, moeda, pct, presenca, resumoMandatos, textoMandatos } from '../formato.js'
 import { cotaAtual } from '../cota.js'
@@ -70,6 +71,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
               {s.tel && <a href={`tel:+55${s.tel.replace(/\D/g, '')}`}>{s.tel}</a>}
             </div>
             <Suplencia senador={s} indice={indice} />
+            <Moradia key={s.id} senador={s} geradoEm={indice.geradoEm} />
             {s.sc && <div className="aviso-linha">Nome encontrado só nos gastos da cota: não foi identificado na lista de senadores da API.</div>}
           </div>
         </div>

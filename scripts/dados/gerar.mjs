@@ -14,6 +14,7 @@ import { emParalelo, legislaturaDaData, anosDaLegislatura, log } from './lib/uti
 import { escreverJSON } from './lib/arquivos.mjs'
 import { lerXlsx } from './lib/xlsx.mjs'
 import { montarPrecosAnp } from './lib/anp.mjs'
+import { coletarBeneficios, lerRelatorioDoMes, URL_RELATORIO_MES } from './lib/beneficios.mjs'
 
 const AJUDA = `
 Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do Senado.
@@ -117,6 +118,42 @@ const main = async () => {
   })
   log(`Matérias: ${materias.size} senadores`)
 
+  // 4c. Moradia em Brasília: uso de auxílio-moradia e de imóvel funcional, ano a ano (página de
+  //     cada senador no Portal da Transparência), e o relatório do mês corrente. Cache próprio em
+  //     <brutos>/beneficios/<código>.json: só os anos recentes são consultados de novo.
+  const beneficios = new Map()
+  const pastaBen = path.join(op.brutos, 'beneficios')
+  fs.mkdirSync(pastaBen, { recursive: true })
+  const renovarBenDesde = op['atualizar-tudo'] ? 0 : anoAtual - (agora.getUTCMonth() === 0 ? 1 : 0)
+  const baixarTexto = async (url) => {
+    const buf = await fontes.baixar(url)
+    const utf8 = buf.toString('utf8')
+    return /Benef[ií]cios/.test(utf8) || !/Benef.cios/.test(buf.toString('latin1')) ? utf8 : buf.toString('latin1')
+  }
+  let falhasBen = 0
+  feitos = 0
+  await emParalelo(comCodigo, concorrencia, async (s) => {
+    const arq = path.join(pastaBen, `${s.id}.json`)
+    let ant = null
+    try { ant = JSON.parse(fs.readFileSync(arq, 'utf8')) } catch (e) { /* sem cache */ }
+    if (op.offline) {
+      if (ant) beneficios.set(s.id, ant)
+      return
+    }
+    const ultimo = ant && ant.disponiveis && ant.disponiveis.length ? ant.disponiveis[ant.disponiveis.length - 1] : null
+    const recente = s.emExercicio || !ant || (ultimo && ultimo >= renovarBenDesde)
+    const r = await coletarBeneficios({ codigo: s.id, baixarTexto, anterior: ant, renovarDesde: recente ? renovarBenDesde : Infinity, anoAtual })
+    if (r.falhas.length) falhasBen++
+    if (Object.keys(r.anos).length || r.disponiveis.length) {
+      fs.writeFileSync(arq, JSON.stringify({ anos: r.anos, disponiveis: r.disponiveis }))
+      beneficios.set(s.id, r)
+    }
+    if (++feitos % 50 === 0) log(`  moradia: ${feitos}/${comCodigo.length}`)
+  })
+  if (falhasBen) problemas.push(`Moradia (auxílio-moradia e imóvel funcional): ${falhasBen} senadores com páginas que não puderam ser lidas`)
+  const relatorioMoradia = lerRelatorioDoMes(await fontes.obterJSON('beneficios/relatorio-do-mes.json', `${URL_RELATORIO_MES}?formato=json`, { renovar: true, opcional: true }))
+  log(`Moradia: ${beneficios.size} senadores; relatório do mês: ${relatorioMoradia.size} parlamentares`)
+
   // 4b. Preços de combustíveis da ANP (para o painel de combustível) -----------------------
   let anp = null
   try {
@@ -133,7 +170,7 @@ const main = async () => {
   // 5. Arquivos do site ------------------------------------------------------------------
   const geradoEm = new Date().toISOString()
   if (escolhidos) for (const id of [...senadores.keys()]) if (!escolhidos.has(id)) senadores.delete(id)
-  const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, mandatos, assessores, legAtual, geradoEm })
+  const indice = montarIndice({ senadores, ceaps, votacoes, materias, mesa, mandatos, assessores, beneficios, relatorioMoradia, legAtual, geradoEm })
   if (!indice.senadores.length) throw new Error('Nenhum senador com dados: nada foi gerado.')
 
   const saida = op.saida

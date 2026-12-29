@@ -8,7 +8,7 @@ import Grupo from './components/Grupo.jsx'
 import Detalhe from './components/Detalhe.jsx'
 import AvisoApi from './components/AvisoApi.jsx'
 import MesaDiretora from './components/MesaDiretora.jsx'
-import VerbaGabinete from './components/VerbaGabinete.jsx'
+import CustoMandato from './components/CustoMandato.jsx'
 import MandatoSenado from './components/MandatoSenado.jsx'
 
 const gastoNoAno = (s, ano) => (s.g && s.g[ano] ? s.g[ano][0] : 0)
@@ -157,6 +157,8 @@ export default function App() {
         </p>
       </header>
 
+      <CustoMandato indice={indice} onAbrir={abrir} />
+
       <MandatoSenado indice={indice} />
 
       {aoVivo && <AvisoApi fonte={fonte} ano={anoSel} />}
@@ -164,8 +166,6 @@ export default function App() {
       <MesaDiretora indice={indice} ano={anoSel} onAbrir={abrir} />
 
       <ResumoGeral indice={indice} lista={lista} ano={anoSel} anosDisponiveis={anos} onAno={escolherAno} escopoTexto={escopoTexto} onAbrir={abrir} />
-
-      <VerbaGabinete indice={indice} onAbrir={abrir} />
 
       <section className="painel controles" aria-label="Lista de senadores">
         <div className="controles-linha">

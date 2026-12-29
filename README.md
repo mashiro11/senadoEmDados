@@ -41,6 +41,11 @@ sem servidor nem banco de dados.
   - *Matérias*: projetos, PECs e requerimentos de autoria (primeiro autor ou coautoria), com situação;
   - *Assessores*: servidores lotados no gabinete e nos escritórios de apoio, com cargo, vínculo e os valores
     pagos a cada um (bruto, líquido, auxílios) no mês mais recente da folha publicada pelo Senado.
+  - *Moradia em Brasília*: se o senador recebe auxílio-moradia ou usa apartamento funcional, ano a ano, com o
+    número de meses, lido da página "Recursos utilizados" de cada senador no Portal da Transparência
+    (`www6g.senado.leg.br/transparencia/sen/<código>/?ano=<ano>`), e a situação do mês pelo relatório
+    `adm-dadosabertos/api/v1/senadores/auxilio-moradia-imoveis-funcionais` (ver `scripts/dados/lib/beneficios.mjs`).
+    O gerador guarda só o resultado em `<brutos>/beneficios/` e, a cada execução, consulta de novo só o ano atual.
 - **Assessores e verba de gabinete**: quantos assessores um senador pode ter (12 cargos básicos, desmembráveis
   em até 50 comissionados) e quanto o gabinete pode gastar com eles por mês e por ano, com a comparação com
   os gabinetes atuais. Valores e fontes em `src/gabinete.js` (Regulamento Administrativo do Senado, Anexo I,
