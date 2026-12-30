@@ -68,6 +68,11 @@ export const carregarVotos = (id) => carregar(`votos/${id}.json`)
 export const carregarVotacoes = (ano) => carregar(`votacoes/${ano}.json`)
 export const carregarMaterias = (id) => carregar(`materias/${id}.json`)
 export const carregarAssessores = (id) => carregar(`assessores/${id}.json`)
+// Emendas (Portal da Transparência): só nos arquivos gerados; sem eles, false (não há modo ao vivo)
+export const carregarEmendas = (id) => Promise.all([
+  carregarArquivo('emendas/indice.json').catch(() => false),
+  carregarArquivo(`emendas/${id}.json`).catch(() => false),
+])
 
 /** { modo, api, estado } para os componentes que oferecem "carregar mais" no modo ao vivo. */
 export const FonteContext = createContext({ modo: 'arquivos', api: null, estado: null })

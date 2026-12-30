@@ -46,6 +46,13 @@ sem servidor nem banco de dados.
     (`www6g.senado.leg.br/transparencia/sen/<código>/?ano=<ano>`), e a situação do mês pelo relatório
     `adm-dadosabertos/api/v1/senadores/auxilio-moradia-imoveis-funcionais` (ver `scripts/dados/lib/beneficios.mjs`).
     O gerador guarda só o resultado em `<brutos>/beneficios/` e, a cada execução, consulta de novo só o ano atual.
+  - *Emendas*: emendas individuais do senador (empenhado, pago, quem recebeu, municípios, entidades e empresas,
+    transferências especiais "Pix") e apoios a emendas de comissão e de relator, ano a ano, comparados à mediana
+    do Senado. Fonte: Portal da Transparência (CGU), arquivos `emendas-parlamentares/UNICO` e
+    `apoiamento-emendas-parlamentares-documentos/<ano>`. O gerador guarda o agregado em `<brutos>/emendas/portal.json.gz`
+    e só baixa de novo a cada `--emendas-max-dias` (6); sem download nem cache, usa `scripts/dados/emendas-semente.json.gz`
+    (arquivos do Portal de 17/12/2026). Com os zips já baixados: `--emendas-local <pasta>`. Regras em `src/emendas.js`
+    (o mesmo arquivo do posicionamento-parlamentares).
 - **Assessores e verba de gabinete**: quantos assessores um senador pode ter (12 cargos básicos, desmembráveis
   em até 50 comissionados) e quanto o gabinete pode gastar com eles por mês e por ano, com a comparação com
   os gabinetes atuais. Valores e fontes em `src/gabinete.js` (Regulamento Administrativo do Senado, Anexo I,

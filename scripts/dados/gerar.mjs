@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { Fontes, resumirEstatisticas } from './lib/fontes.mjs'
 import { decodificar } from './lib/csv.mjs'
 import {
@@ -15,6 +16,8 @@ import { escreverJSON } from './lib/arquivos.mjs'
 import { lerXlsx } from './lib/xlsx.mjs'
 import { montarPrecosAnp } from './lib/anp.mjs'
 import { coletarBeneficios, lerRelatorioDoMes, URL_RELATORIO_MES } from './lib/beneficios.mjs'
+import * as regrasEmendas from '../../src/emendas.js'
+import { obterAgregado, gravarEmendas, gravarGz } from './lib/emendasPortal.mjs'
 
 const AJUDA = `
 Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do Senado.
@@ -27,6 +30,9 @@ Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do S
   --max <n>                só os n primeiros senadores em exercício (teste rápido)
   --concorrencia <n>       consultas simultâneas à API legislativa (padrão: 3)
   --timeout-segundos <n>   tempo máximo de cada download (padrão: 90)
+  --emendas-local <pasta>  lê as emendas dos zips já baixados do Portal da Transparência
+                           (EmendasParlamentares.zip e AAAA_ApoiamentoEmendasParlamentares.zip)
+  --emendas-max-dias <n>   idade máxima do agregado de emendas antes de baixar de novo (padrão: 6)
   --help
 `
 
@@ -40,6 +46,8 @@ const { values: op } = parseArgs({
     max: { type: 'string' },
     concorrencia: { type: 'string', default: '3' },
     'timeout-segundos': { type: 'string', default: '90' },
+    'emendas-local': { type: 'string' },
+    'emendas-max-dias': { type: 'string', default: '6' },
     help: { type: 'boolean', default: false },
   },
 })
@@ -167,6 +175,34 @@ const main = async () => {
     problemas.push(`preços da ANP: ${e.message}`)
   }
 
+  // 4d. Emendas parlamentares (Portal da Transparência, CGU): agregado por autor guardado em
+  //     <brutos>/emendas/portal.json.gz; os zips do Portal só são baixados de novo a cada
+  //     --emendas-max-dias. Sem download nem cache, usa a semente do repositório.
+  let emendas = null
+  const arqAgregado = path.join(op.brutos, 'emendas', 'portal.json.gz')
+  try {
+    const r = await obterAgregado({
+      e: regrasEmendas,
+      baixar: (url) => fontes.baixar(url, { tentativas: 3 }),
+      anterior: fs.existsSync(arqAgregado) ? fs.readFileSync(arqAgregado) : null,
+      pastaLocal: op['emendas-local'] || null,
+      semente: fileURLToPath(new URL('./emendas-semente.json.gz', import.meta.url)),
+      semDownload: op.offline,
+      maxDias: Number(op['emendas-max-dias']) || 6,
+      agora: agora.toISOString(),
+      log,
+    })
+    problemas.push(...r.problemas.map((x) => `emendas: ${x}`))
+    if (r.agregado) {
+      fs.mkdirSync(path.dirname(arqAgregado), { recursive: true })
+      fs.writeFileSync(arqAgregado, gravarGz(r.agregado))
+      emendas = r
+      log(`Emendas: ${r.origem}; dados de ${r.agregado.geradoEm}`)
+    } else problemas.push('emendas: sem download, cache ou semente')
+  } catch (e) {
+    problemas.push(`emendas: ${e.message}`)
+  }
+
   // 5. Arquivos do site ------------------------------------------------------------------
   const geradoEm = new Date().toISOString()
   if (escolhidos) for (const id of [...senadores.keys()]) if (!escolhidos.has(id)) senadores.delete(id)
@@ -209,6 +245,33 @@ const main = async () => {
     tam.assessores += escreverJSON(path.join(saida, 'assessores', `${id}.json`), { mes: a.mes, lista: a.lista })
     conta.assessores++
   }
+  if (emendas) {
+    // períodos de exercício de cada mandato (titular sem afastamentos: o mandato inteiro)
+    const pessoas = indice.senadores.filter((x) => x.md).map((x) => ({
+      id: x.id, nome: x.n, outrosNomes: x.nc ? [x.nc] : [], uf: x.uf,
+      ...regrasEmendas.anosDoExercicio(x.md.flatMap((m) => (m[4] && m[4].ex) || [[`${m[0]}-02-01`, `${m[1]}-01-31`]]), agora.toISOString().slice(0, 10)),
+    }))
+    let bytesEm = 0
+    const gravar = (rel, c) => {
+      const destino = path.join(saida, rel)
+      if (Buffer.isBuffer(c)) {
+        fs.mkdirSync(path.dirname(destino), { recursive: true })
+        fs.writeFileSync(destino, c)
+        bytesEm += c.length
+      } else bytesEm += escreverJSON(destino, c)
+    }
+    try {
+      const res = gravarEmendas({
+        e: regrasEmendas, agregado: emendas.agregado, pessoas, gravar, agora: geradoEm, log,
+        fonte: 'Portal da Transparência (CGU) — emendas parlamentares e apoiamento de emendas (https://portaldatransparencia.gov.br/download-de-dados)',
+      })
+      tam.emendas = bytesEm
+      conta.emendas = res.comEmendas + res.comApoios
+      emendas.resumo = { origem: emendas.origem, dadosDe: emendas.agregado.geradoEm, ...res }
+    } catch (e) {
+      problemas.push(`emendas: ${e.message}`)
+    }
+  }
   tam.indice = escreverJSON(path.join(saida, 'indice.json'), indice)
   if (anp) tam.anp = escreverJSON(path.join(saida, 'anp.json'), anp)
 
@@ -220,15 +283,17 @@ const main = async () => {
     legislaturaAtual: legAtual,
     senadores: indice.senadores.length,
     emExercicio: indice.senadores.filter((s) => s.ex).length,
-    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + conta.assessores + 2 },
+    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + conta.assessores + (conta.emendas || 0) + 2 },
     bytes: { ...tam, total: bytes },
     siglasVoto: votacoes.siglas,
     downloads: { ...fontes.estatisticas },
     fontes: {
       ceaps: 'https://www.senado.leg.br/transparencia/LAI/verba/despesa_ceaps_<ano>.csv',
       legislativo: 'https://legis.senado.leg.br/dadosabertos',
+      emendas: 'https://portaldatransparencia.gov.br/download-de-dados/emendas-parlamentares',
       anp: 'https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos',
     },
+    emendas: emendas && emendas.resumo ? emendas.resumo : null,
     parcial: !!(max || filtroAnos),
     problemas,
   }

@@ -495,3 +495,42 @@ tr.linha-discrepante td { background: #fdecea; }
 .tabela-moradia { max-width: 460px; }
 .tabela-moradia td.moradia-usou { font-weight: 600; }
 .reajuste-2027 { display: block; margin-top: 3px; padding: 3px 8px; border-left: 3px solid #b26b00; background: #fff8ec; color: var(--tinta); border-radius: 0 4px 4px 0; }
+
+/* Aba "Emendas" (mesmo estilo no posicionamento-parlamentares, em emendas.css) */
+.emendas { font-size: 13px; }
+.emendas h4 { margin: 16px 0 6px; }
+.emendas h5 { margin: 0 0 4px; font-size: 13px; }
+.emendas-intro { margin: 8px 0; line-height: 1.45; }
+.emendas-muted { color: #6b7280; font-size: 12px; }
+.emendas-rolagem { overflow-x: auto; }
+.emendas-anos { border-collapse: collapse; width: 100%; min-width: 420px; }
+.emendas-anos th, .emendas-anos td { text-align: right; padding: 4px 8px; border-bottom: 1px solid #eef0f3; white-space: nowrap; }
+.emendas-anos th:first-child, .emendas-anos td:first-child { text-align: left; }
+.emendas-anos th { font-weight: 600; color: #4b5563; font-size: 12px; }
+.emendas-anos tbody tr { cursor: pointer; }
+.emendas-anos tbody tr:hover { background: #f8fafc; }
+.emendas-anos tbody tr.sel { background: #eef4ff; }
+.emendas-ano-bt { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: #1d4ed8; cursor: pointer; }
+.emendas-ano { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fcfcfd; }
+.emendas-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.emendas-cartoes > div { background: #fff; border: 1px solid #eef0f3; border-radius: 6px; padding: 6px 8px; }
+.emendas-cartoes span { display: block; font-size: 11px; color: #6b7280; }
+.emendas-cartoes strong { font-size: 14px; }
+.emendas-bloco { margin: 10px 0; }
+.emendas-lista, .emendas-comp { border-collapse: collapse; width: 100%; }
+.emendas-lista td { padding: 3px 6px 3px 0; border-bottom: 1px solid #f1f2f4; vertical-align: top; }
+.emendas-rot { width: 55%; }
+.emendas-val { white-space: nowrap; text-align: right; padding-right: 10px !important; }
+.emendas-bar { width: 25%; vertical-align: middle !important; }
+.emendas-barra { display: block; height: 8px; background: #f1f2f4; border-radius: 4px; overflow: hidden; }
+.emendas-barra > span { display: block; height: 100%; background: #2563eb; border-radius: 4px; }
+.emendas-comp th, .emendas-comp td { padding: 3px 8px 3px 0; border-bottom: 1px solid #f1f2f4; text-align: right; }
+.emendas-comp th:first-child, .emendas-comp td:first-child { text-align: left; }
+.emendas-comp th { font-size: 12px; color: #4b5563; font-weight: 600; }
+.emendas-mais { border: 0; background: none; color: #1d4ed8; cursor: pointer; padding: 4px 0; font-size: 12px; }
+.emendas-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.emendas-chips button { border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.emendas-chips button.sel { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.emendas-notas { margin: 14px 0 6px; font-size: 12px; }
+.emendas-notas summary { cursor: pointer; color: #374151; }
+.emendas-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
