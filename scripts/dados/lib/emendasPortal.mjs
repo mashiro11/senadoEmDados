@@ -133,11 +133,13 @@ export async function obterAgregado({ e, baixar, anterior = null, pastaLocal = n
       problemas.push(`download das emendas: ${err.message}`)
     }
   }
-  if (ant) return { agregado: ant, origem: `agregado anterior (${ant.geradoEm})`, problemas }
-  if (semente && fs.existsSync(semente)) {
-    const agregado = lerGz(fs.readFileSync(semente))
-    return { agregado, origem: `semente do repositório (${agregado.geradoEm})`, problemas }
-  }
+  // sem download: o agregado anterior, se estiver no formato atual; senão a semente do repositório (que
+  // acompanha o código e está sempre no formato atual); só em último caso o anterior em formato antigo
+  const sem = semente && fs.existsSync(semente) ? lerGz(fs.readFileSync(semente)) : null
+  if (ant && ant.versao === e.VERSAO_AGREGADO) return { agregado: ant, origem: `agregado anterior (${ant.geradoEm})`, problemas }
+  if (sem && sem.versao === e.VERSAO_AGREGADO) return { agregado: sem, origem: `semente do repositório (${sem.geradoEm})${ant ? '; o agregado anterior estava em formato antigo' : ''}`, problemas }
+  if (ant) { problemas.push('agregado anterior em formato antigo'); return { agregado: ant, origem: `agregado anterior (${ant.geradoEm}, formato antigo)`, problemas } }
+  if (sem) return { agregado: sem, origem: `semente do repositório (${sem.geradoEm})`, problemas }
   return { agregado: null, origem: null, problemas }
 }
 

@@ -26,7 +26,7 @@ export const PRIMEIRO_ANO_APOIAMENTO = 2020
 // Todos os municípios de cada ano (para o cruzamento com a votação). Ao mudar o formato do agregado,
 // aumente a versão: um agregado de outra versão é baixado de novo (ou, sem download, usado como está).
 export const LIMITE_MUNICIPIOS = 1000
-export const VERSAO_AGREGADO = 4
+export const VERSAO_AGREGADO = 5
 export const ARQ_EMENDAS = 'EmendasParlamentares.csv'
 export const ARQ_FAVORECIDOS = 'EmendasParlamentares_PorFavorecido.csv'
 export const ARQ_PIX = 'EmendasParlamentares_PlanodeTrabalhoTransferenciasEspeciais.csv'
@@ -171,7 +171,7 @@ const topLista = (obj, iv, n = LIMITE_OBJETOS) => Object.fromEntries(Object.entr
 const topEnt = (obj, n) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1][2] - a[1][2]).slice(0, n))
 const r2 = (v) => Math.round(v * 100) / 100
 
-const novoAnoAutor = () => ({ e: 0, p: 0, rp: 0, n: 0, mod: {}, fun: {}, g: {}, uf: {}, mun: {}, ent: {}, rec: 0, pix: { v: 0, imp: 0, n: 0, ben: {}, obj: {} }, conv: {}, parc: {}, empEm: [] })
+const novoAnoAutor = () => ({ e: 0, p: 0, rp: 0, n: 0, mod: {}, fun: {}, g: {}, uf: {}, mun: {}, ent: {}, rec: 0, pix: { v: 0, imp: 0, n: 0, ben: {}, obj: {} }, conv: {}, parc: {}, empEm: [], lind: {} })
 const novoAnoApoio = () => ({ e: 0, c: 0, p: 0, n: 0, ret: 0, tipo: {}, com: {}, uf: {}, mun: {}, fav: {}, lin: {} })
 /**
  * Cada empenho apoiado (linha do arquivo de apoiamento), para a aba agrupar como o usuário quiser:
@@ -180,6 +180,13 @@ const novoAnoApoio = () => ({ e: 0, c: 0, p: 0, n: 0, ret: 0, tipo: {}, com: {},
  */
 export const LINHA_APOIO = { tipo: 0, autor: 1, acao: 2, ug: 3, fav: 4, cnpj: 5, mun: 6, uf: 7, empenho: 8, local: 9, e: 10, c: 11, p: 12 }
 const CAMPOS_TABELA = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9])
+/**
+ * Cada pagamento de emenda individual por favorecido (uma linha por emenda e favorecido):
+ * [emenda, modalidade (pix|fin), área (função), grupo do favorecido (ver GRUPOS), favorecido, CNPJ,
+ *  município do favorecido, UF, localidade de aplicação da emenda, valor recebido]
+ */
+export const LINHA_DESTINO = { emenda: 0, mod: 1, fun: 2, g: 3, fav: 4, cnpj: 5, mun: 6, uf: 7, local: 8, v: 9 }
+const CAMPOS_TABELA_DESTINO = new Set([1, 2, 3, 4, 5, 6, 7, 8])
 
 /** Linhas dos apoios de um ano do arquivo do parlamentar, como objetos (com os textos da tabela). */
 export const linhasApoio = (resumo, ano) => {
@@ -191,6 +198,14 @@ export const linhasApoio = (resumo, ano) => {
     empenho: l[8], local: t(l[9]), e: l[10], c: l[11], p: l[12],
   }))
 }
+/** Linhas de destino das emendas individuais de um ano, como objetos. */
+export const linhasDestino = (resumo, ano) => {
+  const d = resumo && resumo.anos && resumo.anos[ano]
+  if (!d || !Array.isArray(d.lind)) return []
+  const t = (x) => (typeof x === 'number' && resumo.tab ? resumo.tab[x] : x)
+  return d.lind.map((l) => ({ emenda: l[0], mod: t(l[1]), fun: t(l[2]), g: t(l[3]), fav: t(l[4]), cnpj: t(l[5]), mun: t(l[6]), uf: t(l[7]), local: t(l[8]), v: l[9] }))
+}
+export const urlEmenda = (codigo) => (codigo ? `https://portaldatransparencia.gov.br/emendas/detalhe?codigoEmenda=${encodeURIComponent(codigo)}` : null)
 export const urlEmpenho = (codigo) => (codigo ? `https://portaldatransparencia.gov.br/despesas/documento/empenho/${encodeURIComponent(codigo)}` : null)
 
 /**
@@ -209,10 +224,14 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
   // "SUCESSOR (EX-PARLAMENTAR ANTERIOR, ...)": separa essa parte do código original.
   const chaveAutor = (cod, nome) => (/\(EX-PARLAMENTAR/i.test(nome || '') ? `${cod}~${normalizarNome(nome)}` : cod)
 
+  const infoEmenda = new Map()
   if (emendas) {
     let ix, linhas = 0
     await lerCsvFonte(emendas, (c, cab) => {
-      if (!ix) ix = indices(cab, { cod: 'Código do Autor da Emenda', nome: 'Nome do Autor da Emenda', tipo: 'Tipo de Emenda', ano: 'Ano da Emenda', fun: 'Nome Função', e: 'Valor Empenhado', p: 'Valor Pago', rp: 'Valor Restos A Pagar Pagos', emenda: 'Código da Emenda' })
+      if (!ix) {
+        ix = indices(cab, { cod: 'Código do Autor da Emenda', nome: 'Nome do Autor da Emenda', tipo: 'Tipo de Emenda', ano: 'Ano da Emenda', fun: 'Nome Função', e: 'Valor Empenhado', p: 'Valor Pago', rp: 'Valor Restos A Pagar Pagos', emenda: 'Código da Emenda' })
+        ix.local = cab.indexOf('Localidade de aplicação do recurso') // opcional
+      }
       if (!individual(c[ix.tipo])) return
       if (!c[ix.cod] || c[ix.cod] === 'S/I') return
       const cod = chaveAutor(c[ix.cod], c[ix.nome])
@@ -227,6 +246,11 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       soma(a.fun, c[ix.fun] || 'Sem informação', e)
       a._emendas = a._emendas || new Set()
       a._emendas.add(c[ix.emenda])
+      // modalidade, área e local de cada emenda (para as linhas de destino, ver LINHA_DESTINO)
+      const inf = infoEmenda.get(c[ix.emenda]) || { mod: /Especia/i.test(c[ix.tipo]) ? 'pix' : 'fin', fun: {}, local: '' }
+      soma(inf.fun, c[ix.fun] || 'Sem informação', e || 1)
+      if (ix.local >= 0 && (!inf.local || inf.local === 'MÚLTIPLO')) inf.local = c[ix.local] || inf.local
+      infoEmenda.set(c[ix.emenda], inf)
     })
     log(`Emendas: ${linhas} linhas de emendas individuais.`)
   }
@@ -245,12 +269,17 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       const g = grupoFavorecido(c[ix.nat], c[ix.fav])
       a.rec += v
       soma(a.g, g, v)
+      {
+        const kl = `${c[ix.emenda]}|${c[ix.codFav]}`
+        const l = a.lind[kl] || (a.lind[kl] = [c[ix.emenda] || '', '', '', g, corta(c[ix.fav], 120), c[ix.codFav] || '', c[ix.mun] || '', c[ix.uf] || '', '', 0])
+        l[9] += v
+      }
       if (g !== 'b') {
         const uf = c[ix.uf] || '?'
         soma(a.uf, uf, v)
         if (g === 'm' && c[ix.mun]) soma(a.mun, `${c[ix.mun]}|${uf}`, v)
         if (g === 'p' || g === 'c') somaEnt(a.ent, c[ix.codFav] || c[ix.fav], c[ix.fav], uf, v)
-        // emendas com pagamento direto a empresas: os documentos delas dizem o destino (ver documentosDasEmendas)
+        // emendas com pagamento direto a empresas: os documentos delas dizem o destino (ver buscarDocumentosEmendas)
         if (g === 'c') { a._empEm = a._empEm || new Set(); a._empEm.add(c[ix.emenda]) }
       }
     })
@@ -299,7 +328,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       linhas += 1
       const a = ano(cod, emenda.slice(0, 4))
       const k = c[ix.num] || `${emenda}-${linhas}`
-      const x = a.conv[k] || (a.conv[k] = [corta(c[ix.conv], 120), corta(c[ix.obj]), c[ix.local] || '', 0, c[ix.data] || ''])
+      const x = a.conv[k] || (a.conv[k] = [corta(c[ix.conv], 120), corta(c[ix.obj]), c[ix.local] || '', 0, c[ix.data] || '', emenda])
       x[3] += valorBR(c[ix.v])
     })
     log(`Emendas: ${linhas} convênios de emendas individuais.`)
@@ -309,7 +338,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
   if (parcerias) {
     let ix, linhas = 0
     await lerCsvFonte(parcerias, (c, cab) => {
-      if (!ix) ix = indices(cab, { emenda: 'Emenda Parlamentar', cod: 'Código da Parceria', sit: 'Situação da Parceria', rep: 'Ente Repassador', ben: 'Beneficiário (Ente Recebedor)', uf: 'UF', mun: 'Município', obj: 'Objeto', v: 'Valor (R$)' })
+      if (!ix) ix = indices(cab, { emenda: 'Emenda Parlamentar', cod: 'Código da Parceria', sit: 'Situação da Parceria', rep: 'Ente Repassador', ben: 'Beneficiário (Ente Recebedor)', cnpj: 'CNPJ Beneficiário (Ente Recebedor)', uf: 'UF', mun: 'Município', obj: 'Objeto', v: 'Valor (R$)' })
       const emenda = String(c[ix.emenda] || '')
       if (!/^\d{9,}$/.test(emenda)) return
       const cod = String(Number(emenda.slice(4, -4)))
@@ -317,7 +346,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       linhas += 1
       const a = ano(cod, emenda.slice(0, 4))
       const k = c[ix.cod] || `${emenda}-${linhas}`
-      const x = a.parc[k] || (a.parc[k] = [corta(c[ix.ben], 120), c[ix.mun] ? `${c[ix.mun]}|${c[ix.uf]}` : c[ix.uf] || '', corta(c[ix.obj]), 0, c[ix.sit] || '', corta(c[ix.rep], 80)])
+      const x = a.parc[k] || (a.parc[k] = [corta(c[ix.ben], 120), c[ix.mun] ? `${c[ix.mun]}|${c[ix.uf]}` : c[ix.uf] || '', corta(c[ix.obj]), 0, c[ix.sit] || '', corta(c[ix.rep], 80), emenda, String(c[ix.cnpj] || '').replace(/\D/g, '')])
       x[3] += valorBR(c[ix.v])
     })
     log(`Emendas: ${linhas} parcerias e repasses de emendas.`)
@@ -368,6 +397,12 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       a.conv = topLista(a.conv, 3)
       a.parc = topLista(a.parc, 3)
       a.empEm = a._empEm ? [...a._empEm].sort() : []
+      a.lind = Object.values(a.lind).map((l) => {
+        const inf = infoEmenda.get(l[0])
+        if (inf) { l[1] = inf.mod; l[2] = Object.entries(inf.fun).sort((x, y) => y[1] - x[1])[0][0]; l[8] = inf.local }
+        l[9] = r2(l[9])
+        return l
+      }).sort((x, y) => y[9] - x[9])
       delete a._empEm
     }
   }
@@ -520,6 +555,7 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
       d.pix.v += a.pix.v; d.pix.imp += a.pix.imp; d.pix.n += a.pix.n
       somaEnts(d.pix.ben, a.pix.ben)
       Object.assign(d.pix.obj, (a.pix && a.pix.obj) || {})
+      d.lind = [...(Array.isArray(d.lind) ? d.lind : []), ...(Array.isArray(a.lind) ? a.lind : [])]
       Object.assign(d.conv, a.conv || {})
       Object.assign(d.parc, a.parc || {})
     }
@@ -532,6 +568,8 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
     d.pix.obj = Object.fromEntries(Object.entries(d.pix.obj).filter(([k]) => d.pix.ben[k]))
     d.conv = topLista(d.conv, 3); d.parc = topLista(d.parc, 3)
     delete d.empEm
+    d.lind = (Array.isArray(d.lind) ? d.lind : []).sort((x, y) => y[9] - x[9])
+    if (!d.lind.length) delete d.lind
     if (!Object.keys(d.conv).length) delete d.conv
     if (!Object.keys(d.parc).length) delete d.parc
     if (!d.pix.n) delete d.pix
@@ -558,6 +596,7 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
   const pos = new Map()
   const ref = (x) => { if (!pos.has(x)) { pos.set(x, tab.length); tab.push(x) } return pos.get(x) }
   for (const d of Object.values(ap)) d.lin = d.lin.map((l) => l.map((x, i) => (CAMPOS_TABELA.has(i) ? ref(x) : x)))
+  for (const d of Object.values(anos)) if (d.lind) d.lind = d.lind.map((l) => l.map((x, i) => (CAMPOS_TABELA_DESTINO.has(i) ? ref(x) : x)))
   return { anos, ap, autores, apoiadores, ...(tab.length ? { tab } : {}) }
 }
 
