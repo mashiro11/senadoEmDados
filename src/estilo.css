@@ -534,3 +534,42 @@ tr.linha-discrepante td { background: #fdecea; }
 .emendas-notas { margin: 14px 0 6px; font-size: 12px; }
 .emendas-notas summary { cursor: pointer; color: #374151; }
 .emendas-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+
+/* Aba "Eleição" (mesmo estilo no posicionamento-parlamentares, em eleicao.css) */
+.eleicao { font-size: 13px; }
+.eleicao-intro { margin: 8px 0; line-height: 1.45; }
+.eleicao-muted { color: #6b7280; font-size: 12px; }
+.eleicao-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.eleicao-chips button { border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; text-align: left; line-height: 1.3; }
+.eleicao-chips button small { display: block; color: #6b7280; font-size: 11px; }
+.eleicao-chips button.sel { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.eleicao-chips button.sel small { color: #dbeafe; }
+.eleicao-modos button { border-radius: 999px; }
+.eleicao-ano { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fcfcfd; }
+.eleicao-aviso { margin: 0 0 10px; padding: 6px 10px; background: #fff8ec; border-left: 3px solid #b26b00; }
+.eleicao-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.eleicao-cartoes > div { background: #fff; border: 1px solid #eef0f3; border-radius: 6px; padding: 6px 8px; }
+.eleicao-cartoes span { display: block; font-size: 11px; color: #6b7280; }
+.eleicao-cartoes strong { font-size: 15px; }
+.eleicao-cartoes em { display: block; font-style: normal; font-size: 11px; color: #6b7280; }
+.eleicao-cartoes .eleicao-sit { font-size: 13px; }
+.eleicao-candidato { margin: 4px 0; }
+.eleicao-indicadores { margin: 6px 0 8px; padding-left: 18px; line-height: 1.5; }
+.eleicao-mapa svg { width: 100%; max-height: 520px; display: block; margin: 4px 0; }
+.eleicao-mapa path { stroke: #ffffff; stroke-width: 0.8; stroke-linejoin: round; cursor: pointer; vector-effect: non-scaling-stroke; }
+.eleicao-mapa path:hover, .eleicao-mapa path.sel { stroke: #111827; stroke-width: 1.6; }
+.eleicao-mapa-info { min-height: 34px; font-size: 12px; margin: 2px 0 6px; }
+.eleicao-legenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: #4b5563; }
+.eleicao-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: -2px; border: 1px solid #e5e7eb; }
+.eleicao-bloco { margin: 12px 0 4px; }
+.eleicao-bloco h5 { margin: 0 0 4px; font-size: 13px; }
+.eleicao-rolagem { overflow-x: auto; }
+.eleicao-tabela { border-collapse: collapse; width: 100%; min-width: 440px; }
+.eleicao-tabela th, .eleicao-tabela td { padding: 3px 8px 3px 0; border-bottom: 1px solid #f1f2f4; text-align: right; white-space: nowrap; }
+.eleicao-tabela th:first-child, .eleicao-tabela td:first-child { text-align: left; white-space: normal; }
+.eleicao-tabela th { font-size: 12px; color: #4b5563; font-weight: 600; }
+.eleicao-1o { color: #1d4ed8; font-weight: 600; font-size: 11px; }
+.eleicao-mais { border: 0; background: none; color: #1d4ed8; cursor: pointer; padding: 4px 0; font-size: 12px; }
+.eleicao-notas { margin: 14px 0 6px; font-size: 12px; }
+.eleicao-notas summary { cursor: pointer; color: #374151; }
+.eleicao-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }

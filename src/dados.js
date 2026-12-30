@@ -69,6 +69,13 @@ export const carregarVotacoes = (ano) => carregar(`votacoes/${ano}.json`)
 export const carregarMaterias = (id) => carregar(`materias/${id}.json`)
 export const carregarAssessores = (id) => carregar(`assessores/${id}.json`)
 // Emendas (Portal da Transparência): só nos arquivos gerados; sem eles, false (não há modo ao vivo)
+// Eleições (TSE): só nos arquivos gerados; mapas municipais em public/mapas (parte do site)
+export const carregarEleicoes = (id) => carregarArquivo(`eleicoes/${id}.json`).catch(() => false)
+const mapas = new Map()
+export const carregarMapa = (uf) => {
+  if (!mapas.has(uf)) mapas.set(uf, fetch(`${import.meta.env.BASE_URL}mapas/${uf}.json`).then((r) => (r.ok ? r.json() : false)).catch(() => false))
+  return mapas.get(uf)
+}
 export const carregarEmendas = (id) => Promise.all([
   carregarArquivo('emendas/indice.json').catch(() => false),
   carregarArquivo(`emendas/${id}.json`).catch(() => false),

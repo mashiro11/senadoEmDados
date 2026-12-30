@@ -18,6 +18,8 @@ import { montarPrecosAnp } from './lib/anp.mjs'
 import { coletarBeneficios, lerRelatorioDoMes, URL_RELATORIO_MES } from './lib/beneficios.mjs'
 import * as regrasEmendas from '../../src/emendas.js'
 import { obterAgregado, gravarEmendas, gravarGz } from './lib/emendasPortal.mjs'
+import * as regrasEleicoes from '../../src/eleicoes.js'
+import { lerSemente, gravarEleicoes } from './lib/eleicoesTse.mjs'
 
 const AJUDA = `
 Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do Senado.
@@ -272,6 +274,22 @@ const main = async () => {
       problemas.push(`emendas: ${e.message}`)
     }
   }
+  // Eleições (TSE): votação de cada senador (ou do titular da chapa, para o suplente), por município
+  let eleicoes = null
+  try {
+    const semente = lerSemente(fileURLToPath(new URL('./eleicoes-semente.json.gz', import.meta.url)))
+    if (!semente) throw new Error('semente das eleições ausente')
+    const pessoas = indice.senadores.filter((x) => x.md).map((x) => ({ id: x.id, nome: x.n, outrosNomes: x.nc ? [x.nc] : [], uf: x.uf, mandatos: x.md }))
+    let bytesEl = 0
+    eleicoes = gravarEleicoes({
+      e: regrasEleicoes, semente, pessoas, casa: 'sen', agora: geradoEm, log,
+      gravar: (rel, c) => { bytesEl += escreverJSON(path.join(saida, rel), c) },
+    })
+    tam.eleicoes = bytesEl
+    conta.eleicoes = eleicoes.comEleicao
+  } catch (e) {
+    problemas.push(`eleições: ${e.message}`)
+  }
   tam.indice = escreverJSON(path.join(saida, 'indice.json'), indice)
   if (anp) tam.anp = escreverJSON(path.join(saida, 'anp.json'), anp)
 
@@ -283,7 +301,7 @@ const main = async () => {
     legislaturaAtual: legAtual,
     senadores: indice.senadores.length,
     emExercicio: indice.senadores.filter((s) => s.ex).length,
-    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + conta.assessores + (conta.emendas || 0) + 2 },
+    arquivos: { ...conta, total: conta.despesas + conta.votos + conta.votacoes + conta.materias + conta.assessores + (conta.emendas || 0) + (conta.eleicoes || 0) + 2 },
     bytes: { ...tam, total: bytes },
     siglasVoto: votacoes.siglas,
     downloads: { ...fontes.estatisticas },
@@ -294,6 +312,7 @@ const main = async () => {
       anp: 'https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos',
     },
     emendas: emendas && emendas.resumo ? emendas.resumo : null,
+    eleicoes,
     parcial: !!(max || filtroAnos),
     problemas,
   }

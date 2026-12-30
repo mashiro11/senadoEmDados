@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Emendas from './Emendas.jsx'
+import Eleicao from './Eleicao.jsx'
 import { CargoMesa, Foto, Segmentado, SeloMandato } from './ui.jsx'
 import Gastos from './Gastos.jsx'
 import Votacoes from './Votacoes.jsx'
@@ -83,6 +84,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           ['materias', `Matérias${s.mt ? ` (${s.mt.total})` : ''}`],
           ['assessores', `Assessores${s.as ? ` (${s.as.total})` : ''}`],
           ['emendas', 'Emendas'],
+          ['eleicao', 'Eleição'],
         ]} />
 
         <div className="detalhe-corpo">
@@ -91,6 +93,7 @@ export default function Detalhe({ senador: s, indice, anoInicial, onFechar }) {
           {aba === 'materias' && <Materias senador={s} />}
           {aba === 'assessores' && <Assessores senador={s} />}
           {aba === 'emendas' && <Emendas parlamentar={s} uf={s.uf} />}
+          {aba === 'eleicao' && <Eleicao parlamentar={s} />}
         </div>
         </div>
       </div>

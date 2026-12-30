@@ -53,6 +53,13 @@ sem servidor nem banco de dados.
     e só baixa de novo a cada `--emendas-max-dias` (6); sem download nem cache, usa `scripts/dados/emendas-semente.json.gz`
     (arquivos do Portal de 17/12/2026). Com os zips já baixados: `--emendas-local <pasta>`. Regras em `src/emendas.js`
     (o mesmo arquivo do posicionamento-parlamentares).
+  - *Eleição*: votação do senador em cada eleição que o levou ao mandato (desde 1994), por município, com mapa
+    (percentual do município, votos, ou onde foi o mais votado), posição no estado e concentração dos votos. Para
+    o suplente, a votação do titular da chapa. Fonte: TSE, "Votação nominal por município e zona"; a votação passada
+    não muda, então vem da semente `scripts/dados/eleicoes-semente.json.gz`, e os mapas (malha do IBGE) ficam em
+    `public/mapas/<UF>.json`. Depois de uma eleição nova: `node scripts/dados/tse-semente.mjs --saida
+    scripts/dados/eleicoes-semente.json.gz --nomes <indice.json dos sites>` (lê o TSE por partes, ou `--zips <pasta>`).
+    Regras em `src/eleicoes.js` (o mesmo arquivo do posicionamento-parlamentares).
 - **Assessores e verba de gabinete**: quantos assessores um senador pode ter (12 cargos básicos, desmembráveis
   em até 50 comissionados) e quanto o gabinete pode gastar com eles por mês e por ano, com a comparação com
   os gabinetes atuais. Valores e fontes em `src/gabinete.js` (Regulamento Administrativo do Senado, Anexo I,
