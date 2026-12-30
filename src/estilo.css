@@ -536,6 +536,16 @@ tr.linha-discrepante td { background: #fdecea; }
 .emendas-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
 .emendas-cruzamento { margin: 8px 0; padding: 6px 10px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 4px; line-height: 1.45; }
 
+.emendas-finalidades { list-style: none; margin: 6px 0; padding: 0; }
+.emendas-finalidades li { padding: 6px 0; border-bottom: 1px solid #f1f2f4; }
+.emendas-fin-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.emendas-fin-tipo { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+.emendas-fin-tipo.t-parceria { background: #ecfdf5; color: #065f46; }
+.emendas-fin-tipo.t-pix { background: #fff7ed; color: #9a3412; }
+.emendas-fin-objeto { margin: 2px 0; line-height: 1.4; }
+.emendas-desc-bt { border: 0; background: none; color: #1d4ed8; cursor: pointer; padding: 2px 0; font-size: 12px; }
+.emendas-desc { margin: 2px 0 4px; padding-left: 16px; color: #374151; line-height: 1.4; }
+
 /* Aba "Eleição" (mesmo estilo no posicionamento-parlamentares, em eleicao.css) */
 .eleicao { font-size: 13px; }
 .eleicao-intro { margin: 8px 0; line-height: 1.45; }

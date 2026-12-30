@@ -10,7 +10,9 @@
  *
  *   emendas/portal.json.gz  agregado por código de autor e de apoiador (ver agregarPortal)
  *   emendas/indice.json     { geradoEm, dadosDe, fonte, anos, medianas, totais: { id: [empenhado, pago] } }
- *   emendas/<id>.json       resumo do parlamentar (ver resumirPessoa)
+ *   emendas/<id>.json       resumo do parlamentar (ver resumirPessoa) e, com a chave da API, `docs`
+ *                           (destino e descrição das compras pagas a empresas, ver documentosDaPessoa)
+ *   emendas/documentos.json.gz  cache dos documentos lidos na API do Portal
  */
 import fs from 'fs'
 import zlib from 'zlib'
@@ -69,6 +71,8 @@ export async function agregarDeZips({ e, zipEmendas, zipsApoio = [], agora, log 
     emendas: abrir(e.ARQ_EMENDAS),
     favorecidos: abrir(e.ARQ_FAVORECIDOS),
     pix: abrir(e.ARQ_PIX),
+    convenios: abrir(e.ARQ_CONVENIOS),
+    parcerias: abrir(e.ARQ_PARCERIAS),
     apoiamentos,
     agora: dataDoPortal ? new Date(dataDoPortal).toISOString() : agora,
     log,
@@ -141,7 +145,7 @@ export async function obterAgregado({ e, baixar, anterior = null, pastaLocal = n
  * Gera emendas/indice.json e emendas/<id>.json. pessoas: [{ id, nome, outrosNomes, uf, emenda, apoio }]
  * gravar(rel, conteudo Buffer|objeto). Devolve { pessoas, comEmendas, comApoios, semPar, ambiguos }.
  */
-export function gravarEmendas({ e, agregado, pessoas, gravar, agora, fonte, log = console.log }) {
+export function gravarEmendas({ e, agregado, pessoas, gravar, agora, fonte, documentos = null, log = console.log }) {
   gravar('emendas/portal.json.gz', gravarGz(agregado))
   const { porPessoa, semPar, ambiguos } = e.atribuir(agregado, pessoas)
   const resumos = []
@@ -158,7 +162,8 @@ export function gravarEmendas({ e, agregado, pessoas, gravar, agora, fonte, log 
     resumos.push({ uf: p.uf, resumo: r })
     const t = Object.values(r.anos).reduce((s, a) => [s[0] + a.e, s[1] + a.p + a.rp], [0, 0])
     totais[p.id] = t.map((x) => Math.round(x))
-    gravar(`emendas/${p.id}.json`, { geradoEm: agora, dadosDe: agregado.geradoEm, ...r })
+    const docs = documentos ? documentosDaPessoa(documentos, agregado, v.autores, r) : null
+    gravar(`emendas/${p.id}.json`, { geradoEm: agora, dadosDe: agregado.geradoEm, ...r, ...(docs && Object.keys(docs).length ? { docs } : {}) })
   }
   const medianas = e.medianasDaCasa(resumos)
   gravar('emendas/indice.json', {
@@ -172,4 +177,138 @@ export function gravarEmendas({ e, agregado, pessoas, gravar, agora, fonte, log 
   if (ambiguos.length) log(`Emendas: nomes ambíguos sem atribuição: ${ambiguos.map((a) => a.nome).join(', ')}`)
   log(`Emendas: ${comEmendas} parlamentares com emendas individuais, ${comApoios} com apoios a emendas de comissão/relator.`)
   return { pessoas: pessoas.length, comEmendas, comApoios, semPar: semPar.length, ambiguos: ambiguos.length }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Documentos das emendas com pagamento direto a empresas (API do Portal da Transparência, com chave)
+//
+// Para cada emenda (das pessoas desta Casa) com pagamento a empresa: lista os documentos da emenda
+// (/emendas/documentos/{código}) e lê cada nota de empenho (/despesas/documentos/{código}), que traz o
+// favorecido, a "regionalização do gasto" (município de destino) e a "observação" (descrição da compra).
+// Guarda tudo num cache (emendas/documentos.json.gz) e, a cada execução, busca só o que falta, dentro de
+// um prazo: as emendas dos orçamentos mais recentes primeiro; as do ano atual e do anterior são relidas a
+// cada `renovarDias`. Sem chave, não faz nada (o site mostra só o que já estiver no cache).
+// ---------------------------------------------------------------------------------------------
+export const URL_API_PORTAL = 'https://api.portaldatransparencia.gov.br/api-de-dados'
+const VERSAO_DOCUMENTOS = 1
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
+const digitos = (s) => String(s || '').replace(/\D/g, '')
+const numero = (v) => (typeof v === 'number' ? v : Number(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0)
+
+/** Cliente da API com pausa entre chamadas (limite de requisições por minuto) e nova tentativa em 429. */
+// http(url, cabeçalhos, timeoutMs) -> { status, json() }; padrão: fetch (Node 18+)
+const httpFetch = async (url, headers, timeoutMs) => {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), timeoutMs)
+  try { const r = await fetch(url, { signal: ctl.signal, headers }); return { status: r.status, json: () => r.json() } } finally { clearTimeout(timer) }
+}
+export const clienteApiPortal = ({ chave, intervaloMs = 750, timeoutMs = 60000, http = httpFetch }) => {
+  let ultimo = 0
+  return async (caminho) => {
+    for (let t = 0; t < 4; t++) {
+      const espera = ultimo + intervaloMs - Date.now()
+      if (espera > 0) await dormir(espera)
+      ultimo = Date.now()
+      try {
+        const r = await http(`${URL_API_PORTAL}${caminho}`, { 'chave-api-dados': chave, Accept: 'application/json', 'User-Agent': 'parlamentares (gerador de dados estaticos; github.com/mashiro11)' }, timeoutMs)
+        if (r.status === 401 || r.status === 403) throw Object.assign(new Error(`chave da API recusada (HTTP ${r.status})`), { fatal: true })
+        if (r.status === 429 || r.status >= 500) { await dormir(429 === r.status ? 60000 : 5000 * (t + 1)); continue }
+        if (r.status === 404) return null
+        if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} em ${caminho}`)
+        return await r.json()
+      } catch (e) {
+        if (e.fatal || t === 3) throw e
+        await dormir(3000 * (t + 1))
+      }
+    }
+    return null
+  }
+}
+
+/** Lê um cache anterior (Buffer .json.gz) ou começa um novo. */
+export const lerCacheDocumentos = (buf) => {
+  try {
+    const c = JSON.parse(zlib.gunzipSync(buf).toString('utf8'))
+    if (c && c.versao === VERSAO_DOCUMENTOS && c.emendas) return c
+  } catch (e) { /* sem cache */ }
+  return { versao: VERSAO_DOCUMENTOS, emendas: {} }
+}
+
+/**
+ * Busca documentos das emendas `codigos` (códigos de emenda) que faltam no cache, até `prazo` (Date.now()).
+ * Devolve { cache, buscadas, pendentes, erro }.
+ */
+export async function buscarDocumentosEmendas({ api, cache, codigos, prazo, agora = new Date().toISOString(), renovarDias = 30, log = console.log }) {
+  const anoAtual = Number(agora.slice(0, 4))
+  const precisa = (cod) => {
+    const x = cache.emendas[cod]
+    if (!x) return true
+    const ano = Number(cod.slice(0, 4))
+    return ano >= anoAtual - 1 && (Date.parse(agora) - Date.parse(x.em)) / 864e5 >= renovarDias
+  }
+  const fila = [...new Set(codigos)].filter(precisa).sort((a, b) => b.slice(0, 4) - a.slice(0, 4) || (cache.emendas[a] ? 1 : 0) - (cache.emendas[b] ? 1 : 0))
+  let buscadas = 0
+  let erro = null
+  for (const cod of fila) {
+    if (Date.now() > prazo) break
+    try {
+      const docs = []
+      for (let pagina = 1; pagina <= 20; pagina++) {
+        const lista = await api(`/emendas/documentos/${cod}?pagina=${pagina}`)
+        if (!Array.isArray(lista) || !lista.length) break
+        for (const d of lista) {
+          if (!/empenho/i.test(d.fase || '') || !d.codigoDocumento) continue
+          const det = await api(`/despesas/documentos/${encodeURIComponent(d.codigoDocumento)}`)
+          if (!det) continue
+          docs.push([
+            d.codigoDocumento,
+            det.data || d.data || '',
+            digitos(det.codigoFavorecido),
+            det.nomeFavorecido || '',
+            det.localizadorGasto || d.localizadorGasto || '',
+            numero(det.valor),
+            String(det.observacao || '').replace(/\s+/g, ' ').trim().slice(0, 600),
+          ])
+        }
+        if (lista.length < 15) break
+      }
+      cache.emendas[cod] = { em: agora, docs }
+      buscadas += 1
+      if (buscadas % 50 === 0) log(`  documentos: ${buscadas} emendas`)
+    } catch (e) {
+      erro = e.message
+      if (e.fatal) break
+    }
+  }
+  const pendentes = fila.filter(precisa).length
+  log(`Documentos das emendas: ${buscadas} emendas lidas na API; ${pendentes} ainda pendentes; ${Object.keys(cache.emendas).length} no cache.`)
+  return { cache, buscadas, pendentes, erro }
+}
+
+/** Códigos de emenda com pagamento a empresas, dos autores dados (e os anos). */
+export const emendasComEmpresa = (agregado, autores) => autores.flatMap((cod) => Object.values((agregado.autores[cod] || {}).anos || {}).flatMap((a) => a.empEm || []))
+
+/**
+ * Documentos de uma pessoa, por ano e por CNPJ de empresa: { <ano>: { <cnpj>: { d: { <destino>: valor }, o: [descrições] } } }.
+ * Só as empresas que aparecem na lista da pessoa (ent) naquele ano.
+ */
+export const documentosDaPessoa = (cache, agregado, autores, resumo) => {
+  const out = {}
+  for (const cod of autores) {
+    for (const [ano, a] of Object.entries((agregado.autores[cod] || {}).anos || {})) {
+      const empresas = new Set(Object.keys(((resumo.anos[ano] || {}).ent) || {}).map(digitos))
+      for (const em of a.empEm || []) {
+        const x = cache.emendas[em]
+        if (!x) continue
+        for (const [, , cnpj, , local, valor, obs] of x.docs) {
+          if (!empresas.has(cnpj)) continue
+          const y = ((out[ano] = out[ano] || {})[cnpj] = out[ano][cnpj] || { d: {}, o: [] })
+          const dest = local || 'sem localização'
+          y.d[dest] = Math.round(((y.d[dest] || 0) + valor) * 100) / 100
+          if (obs && y.o.length < 3 && !y.o.includes(obs)) y.o.push(obs)
+        }
+      }
+    }
+  }
+  return out
 }

@@ -33,6 +33,15 @@ const int = (n) => Number(n).toLocaleString('pt-BR')
 const data = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '')
 const titulo = (s) => String(s || '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase())
 
+/** Texto todo em maiúsculas vira frase ("AQUISICAO DE TRATORES (MAC)" -> "Aquisicao de tratores (MAC)"). */
+const frase = (t) => {
+  const x = String(t || '').trim()
+  if (x !== x.toUpperCase()) return x
+  return x.toLowerCase().replace(/^./, (c) => c.toUpperCase()).replace(/\(([a-zà-ÿ]{2,6})\)/g, (m, g) => `(${g.toUpperCase()})`)
+}
+/** "BARRA DO GARÇAS/MT" -> "Barra do Garças/MT" */
+const local = (l) => { const i = String(l).lastIndexOf('/'); return i < 0 ? titulo(l) : `${titulo(l.slice(0, i))}/${l.slice(i + 1).toUpperCase()}` }
+
 const TERMO_GRUPO = { p: 'entidade', c: 'empresa', b: 'bancoBrasil' }
 const TERMO_APOIO = { RP8: 'rp8', RP9: 'rp9' }
 
@@ -69,10 +78,69 @@ const Maiores = ({ titulo: t, itens, total, n = 8, vazio }) => {
   )
 }
 
-const entidades = (obj) => Object.entries(obj || {}).sort((a, b) => b[1][2] - a[1][2]).map(([cod, [nome, uf, v]]) => {
+/** Textos longos (descrições) recolhidos atrás de um botão. */
+const Descricoes = ({ textos, rotulo = 'Ver descrição' }) => {
+  const [aberto, setAberto] = React.useState(false)
+  if (!textos || !textos.length) return null
+  return (
+    <>
+      <button type="button" className="emendas-desc-bt" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? 'Ocultar descrição' : rotulo}</button>
+      {aberto && <ul className="emendas-desc">{textos.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+    </>
+  )
+}
+
+/** Favorecidos; com os documentos da API (docsAno), o destino do gasto e a descrição da compra de cada empresa. */
+const entidades = (obj, docsAno) => Object.entries(obj || {}).sort((a, b) => b[1][2] - a[1][2]).map(([cod, [nome, uf, v]]) => {
   const url = urlFavorecido(cod)
-  return [url ? <a href={url} target="_blank" rel="noopener noreferrer">{titulo(nome)}</a> : titulo(nome), v, `${formatarCnpj(cod)}${uf ? ` · ${uf}` : ''}`]
+  const doc = docsAno && docsAno[String(cod).replace(/\D/g, '')]
+  const destinos = doc ? Object.entries(doc.d).sort((a, b) => b[1] - a[1]) : []
+  const extra = (
+    <>
+      {formatarCnpj(cod)}{uf ? ` · sede em ${uf}` : ''}
+      {destinos.length > 0 && (
+        <div><Termo t="regionalizacao">Destino</Termo>: {destinos.slice(0, 3).map(([l, x]) => `${local(l)} (${moedaCurta(x)})`).join('; ')}{destinos.length > 3 ? ` e mais ${destinos.length - 3}` : ''}</div>
+      )}
+      {doc && <Descricoes textos={doc.o.map(frase)} rotulo="Ver descrição da compra (nota de empenho)" />}
+    </>
+  )
+  return [url ? <a href={url} target="_blank" rel="noopener noreferrer">{titulo(nome)}</a> : titulo(nome), v, extra]
 })
+
+const destinoLocal = (k) => { const [m, u] = separarMunicipio(k); return m ? `${titulo(m)}${u ? ` (${u})` : ''}` : u }
+
+/** Para que foi o dinheiro: convênios, repasses/parcerias e planos das transferências especiais. */
+const Finalidades = ({ d }) => {
+  const [todos, setTodos] = React.useState(false)
+  const conv = Object.entries(d.conv || {}).map(([num, [convenente, objeto, local, v, data]]) => ({ tipo: 'convenio', rot: 'Convênio', objeto, quem: titulo(convenente), onde: titulo(local), v, info: `nº ${num}${data ? ` · ${data}` : ''}` }))
+  const parc = Object.entries(d.parc || {}).map(([cod, [ben, local, objeto, v, sit, rep]]) => ({ tipo: 'parceria', rot: 'Repasse/parceria', objeto, quem: titulo(ben), onde: destinoLocal(local), v, info: [sit, rep && titulo(rep)].filter(Boolean).join(' · ') }))
+  const pix = Object.entries((d.pix && d.pix.obj) || {}).flatMap(([cnpj, objs]) => {
+    const b = d.pix.ben[cnpj]
+    return b ? [{ tipo: 'pix', rot: 'Transferência especial', objeto: objs.join(' / '), quem: titulo(b[0]), onde: b[1], v: b[2], info: 'plano de trabalho' }] : []
+  })
+  const itens = [...conv, ...parc, ...pix].sort((a, b) => b.v - a.v)
+  if (!itens.length) return null
+  const lista = todos ? itens : itens.slice(0, 6)
+  return (
+    <div className="emendas-bloco">
+      <h5>Para que foi o dinheiro</h5>
+      <p className="emendas-muted">
+        Objetos registrados nos <Termo t="convenio">convênios</Termo>, nos <Termo t="parceria">repasses e parcerias</Termo> e nos planos de
+        trabalho das <Termo t="pix">transferências especiais</Termo> destas emendas (os de maior valor).
+      </p>
+      <ul className="emendas-finalidades">
+        {lista.map((x, i) => (
+          <li key={i}>
+            <div className="emendas-fin-topo"><span className={`emendas-fin-tipo t-${x.tipo}`}>{x.rot}</span><strong>{moedaCurta(x.v)}</strong></div>
+            <div className="emendas-fin-objeto">{frase(x.objeto)}</div>
+            <div className="emendas-muted">{[x.quem, x.onde, x.info].filter(Boolean).join(' · ')}</div>
+          </li>
+        ))}
+      </ul>
+      {itens.length > 6 && <button type="button" className="emendas-mais" onClick={() => setTodos(!todos)}>{todos ? 'Mostrar menos' : `Mostrar todos (${itens.length})`}</button>}
+    </div>
+  )
+}
 /** Municípios, com a votação do parlamentar ali na eleição de referência (quando houver). */
 const municipios = (obj, uf, eleicao) => {
   const votos = eleicao && eleicao.uf === uf ? votacaoPorMunicipio(eleicao) : null
@@ -136,7 +204,7 @@ const Comparacao = ({ d, uf, med }) => {
   )
 }
 
-const AnoIndividual = ({ ano, d, uf, med, eleicoes }) => {
+const AnoIndividual = ({ ano, d, uf, med, eleicoes, docs }) => {
   const destinos = ORDEM_GRUPOS.filter((g) => d.g && d.g[g] > 0).map((g) => [TERMO_GRUPO[g] ? <Termo t={TERMO_GRUPO[g]}>{GRUPOS[g]}</Termo> : GRUPOS[g], d.g[g]])
   const totalDest = destinos.reduce((s, x) => s + x[1], 0)
   const pixBen = d.pix ? entidades(d.pix.ben) : []
@@ -153,7 +221,9 @@ const AnoIndividual = ({ ano, d, uf, med, eleicoes }) => {
       <Comparacao d={d} uf={uf} med={med} />
       <ResumoVotacao mun={d.mun} uf={uf} eleicao={eleicao} rotulo="pagamentos destas emendas" />
       <Maiores titulo="Municípios que mais receberam" itens={municipios(d.mun, uf, eleicao)} total={totalDest} />
-      <Maiores titulo="Entidades privadas e empresas que mais receberam" itens={entidades(d.ent)} total={totalDest} />
+      <Finalidades d={d} />
+      <Maiores titulo="Entidades privadas e empresas que mais receberam" itens={entidades(d.ent, docs)} total={totalDest} />
+      {docs && <p className="emendas-muted">Destino e descrição das compras vêm das <Termo t="notaEmpenho">notas de empenho</Termo> (API do Portal da Transparência).</p>}
       <Maiores titulo={<>Áreas (<Termo t="funcao">função do orçamento</Termo>), pelo valor empenhado</>} itens={simples(d.fun)} total={d.e} n={5} />
       {d.pix && d.pix.n > 0 && (
         <>
@@ -241,7 +311,7 @@ const Emendas = ({ parlamentar, uf }) => {
               </tbody>
             </table>
           </div>
-          {anoSel && <AnoIndividual key={anoSel} ano={anoSel} d={dados.anos[anoSel]} uf={uf} med={indice.medianas && indice.medianas[anoSel]} eleicoes={eleicoes} />}
+          {anoSel && <AnoIndividual key={anoSel} ano={anoSel} d={dados.anos[anoSel]} uf={uf} med={indice.medianas && indice.medianas[anoSel]} eleicoes={eleicoes} docs={dados.docs && dados.docs[anoSel]} />}
           {codigos.length > 0 && (
             <p className="emendas-muted">
               <a href={urlConsultaAutor(codigos, anos[anos.length - 1], anos[0])} target="_blank" rel="noopener noreferrer">Ver as emendas no Portal da Transparência</a>
@@ -273,7 +343,7 @@ const Emendas = ({ parlamentar, uf }) => {
         </>
       )}
 
-      <Glossario titulo="Glossário: termos desta aba" termos={['emenda', 'rp6', 'rp7', 'rp8', 'rp9', 'autorFormal', 'apoiador', 'apoioRetirado', 'pix', 'finalidade', 'empenhado', 'pago', 'restos', 'favorecido', 'entidade', 'empresa', 'bancoBrasil', 'funcao', 'mediana']} />
+      <Glossario titulo="Glossário: termos desta aba" termos={['emenda', 'rp6', 'rp7', 'rp8', 'rp9', 'autorFormal', 'apoiador', 'apoioRetirado', 'pix', 'finalidade', 'convenio', 'parceria', 'empenhado', 'pago', 'restos', 'notaEmpenho', 'regionalizacao', 'favorecido', 'entidade', 'empresa', 'bancoBrasil', 'funcao', 'mediana']} />
 
       <details className="emendas-notas">
         <summary>Como estes números são montados</summary>
@@ -282,6 +352,7 @@ const Emendas = ({ parlamentar, uf }) => {
           <li>"Empenhado" e "pago" vêm da execução de cada emenda; "pago" soma o pago no próprio ano e os restos a pagar pagos depois.</li>
           <li>"Quem recebeu" usa os pagamentos por favorecido. Até 2024, parte dos repasses aparece como paga ao Banco do Brasil, a conta usada no repasse, sem o destino final; essa parte fica fora das porcentagens.</li>
           <li>Empresas aparecem quando o órgão federal paga o fornecedor diretamente. O estado é o da sede de quem recebeu: uma máquina comprada de um fornecedor de outro estado e entregue a um município do estado do parlamentar conta para o estado do fornecedor.</li>
+          <li>"Para que foi o dinheiro" usa os objetos registrados com a emenda (convênios, repasses e parcerias, planos de trabalho das transferências especiais), até 15 de cada tipo por ano, os de maior valor. O destino e a descrição das compras pagas a empresas vêm das notas de empenho, lidas aos poucos na API do Portal da Transparência; enquanto a leitura não chega a uma emenda, a empresa aparece só com a sede.</li>
           <li>A votação nos municípios é a da eleição que deu o mandato em que a emenda foi apresentada (para os apoios, a do mandato em curso no ano do apoio). Municípios são comparados pelo nome.</li>
         </ul>
       </details>

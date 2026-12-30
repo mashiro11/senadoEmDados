@@ -53,6 +53,15 @@ sem servidor nem banco de dados.
     e só baixa de novo a cada `--emendas-max-dias` (6); sem download nem cache, usa `scripts/dados/emendas-semente.json.gz`
     (arquivos do Portal de 17/12/2026). Com os zips já baixados: `--emendas-local <pasta>`. Regras em `src/emendas.js`
     (o mesmo arquivo do posicionamento-parlamentares).
+    A aba também mostra "para que foi o dinheiro": os objetos registrados nos convênios, nos repasses e
+    parcerias (inclui repasses fundo a fundo da saúde) e nos planos de trabalho das emendas Pix, todos dos arquivos
+    do Portal que o gerador já baixa. Com uma chave da API do Portal da Transparência (cadastro gratuito em
+    https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email), guardada no GitHub como segredo
+    `PORTAL_TRANSPARENCIA_CHAVE` (Settings → Secrets and variables → Actions), o gerador lê aos poucos as notas de
+    empenho das emendas pagas diretamente a empresas e mostra, para cada empresa, o município de destino do gasto
+    e a descrição da compra. A leitura respeita o limite de requisições da API, dura até `--documentos-minutos`
+    (20) por execução, começa pelos orçamentos mais recentes e fica guardada num cache
+    (`<brutos>/emendas/documentos.json.gz`), então as emendas antigas são lidas uma vez só.
   - *Eleição*: votação do senador em cada eleição que o levou ao mandato (desde 1994), por município, com mapa
     (percentual do município, votos, ou onde foi o mais votado), posição no estado e concentração dos votos. Para
     o suplente, a votação do titular da chapa. Fonte: TSE, "Votação nominal por município e zona"; a votação passada

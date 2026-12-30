@@ -23,6 +23,10 @@ export const GLOSSARIO = {
   empresa: ['Pagamento direto a empresa', 'Quando um órgão federal usa a emenda para comprar algo (máquinas, veículos, obras) e paga o fornecedor diretamente; o bem é depois entregue ao município.'],
   bancoBrasil: ['Banco do Brasil como favorecido', 'Até 2024, parte dos repasses aparece como paga ao Banco do Brasil, que opera a conta de repasse. Nesses casos o arquivo não mostra o destino final, e o valor fica fora das porcentagens.'],
   funcao: ['Função do orçamento', 'Grande área a que a despesa pertence: saúde, educação, urbanismo, agricultura etc. As transferências especiais aparecem como "encargos especiais".'],
+  convenio: ['Convênio', 'Acordo em que o governo federal repassa dinheiro a um estado, município ou entidade para um objeto definido (uma obra, a compra de equipamentos). O objeto e quem recebe (o convenente) ficam registrados; os documentos completos estão no Transferegov.'],
+  parceria: ['Parceria ou repasse com objeto registrado', 'Instrumento registrado com a emenda que diz para que o dinheiro foi: repasses fundo a fundo da saúde (por exemplo, "incremento da média e alta complexidade") e parcerias com organizações da sociedade civil, com plano de trabalho.'],
+  regionalizacao: ['Destino do gasto (regionalização)', 'Município ou estado onde a despesa é aplicada, registrado na nota de empenho. Numa compra feita por órgão federal, mostra para onde vai o bem, mesmo que a empresa fique em outro lugar.'],
+  notaEmpenho: ['Nota de empenho', 'Documento que reserva o dinheiro para uma despesa. Traz o favorecido, o valor e a "observação", texto em que o órgão descreve o que está comprando ou contratando.'],
   mediana: ['Mediana', 'Valor do meio quando todos os parlamentares são postos em ordem: metade fica acima, metade abaixo. Diferente da média, não é puxada por casos extremos.'],
   // Eleição
   votosNominais: ['Votos nominais', 'Votos dados ao número de um candidato. Os percentuais desta aba usam só esses votos, sem os de legenda, brancos e nulos.'],

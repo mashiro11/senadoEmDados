@@ -17,7 +17,7 @@ import { lerXlsx } from './lib/xlsx.mjs'
 import { montarPrecosAnp } from './lib/anp.mjs'
 import { coletarBeneficios, lerRelatorioDoMes, URL_RELATORIO_MES } from './lib/beneficios.mjs'
 import * as regrasEmendas from '../../src/emendas.js'
-import { obterAgregado, gravarEmendas, gravarGz } from './lib/emendasPortal.mjs'
+import { obterAgregado, gravarEmendas, gravarGz, clienteApiPortal, lerCacheDocumentos, buscarDocumentosEmendas, emendasComEmpresa } from './lib/emendasPortal.mjs'
 import * as regrasEleicoes from '../../src/eleicoes.js'
 import { lerSemente, gravarEleicoes } from './lib/eleicoesTse.mjs'
 
@@ -35,6 +35,8 @@ Gera os dados estáticos do site (pasta --saida) a partir dos dados abertos do S
   --emendas-local <pasta>  lê as emendas dos zips já baixados do Portal da Transparência
                            (EmendasParlamentares.zip e AAAA_ApoiamentoEmendasParlamentares.zip)
   --emendas-max-dias <n>   idade máxima do agregado de emendas antes de baixar de novo (padrão: 6)
+  --documentos-minutos <n> tempo máximo lendo documentos de emendas na API do Portal (padrão: 20); só com a
+                           chave da API na variável de ambiente PORTAL_TRANSPARENCIA_CHAVE
   --help
 `
 
@@ -50,6 +52,7 @@ const { values: op } = parseArgs({
     'timeout-segundos': { type: 'string', default: '90' },
     'emendas-local': { type: 'string' },
     'emendas-max-dias': { type: 'string', default: '6' },
+    'documentos-minutos': { type: 'string', default: '20' },
     help: { type: 'boolean', default: false },
   },
 })
@@ -262,14 +265,32 @@ const main = async () => {
         bytesEm += c.length
       } else bytesEm += escreverJSON(destino, c)
     }
+    // documentos das emendas pagas a empresas (destino e descrição da compra): API do Portal, com chave
+    const arqDocs = path.join(op.brutos, 'emendas', 'documentos.json.gz')
+    const docs = lerCacheDocumentos(fs.existsSync(arqDocs) ? fs.readFileSync(arqDocs) : Buffer.alloc(0))
+    const chave = process.env.PORTAL_TRANSPARENCIA_CHAVE
+    let infoDocs = { noCache: Object.keys(docs.emendas).length, motivo: chave ? 'offline' : 'sem chave da API (PORTAL_TRANSPARENCIA_CHAVE)' }
+    if (chave && !op.offline) {
+      try {
+        const { porPessoa } = regrasEmendas.atribuir(emendas.agregado, pessoas)
+        const codigos = emendasComEmpresa(emendas.agregado, [...porPessoa.values()].flatMap((x) => x.autores))
+        const rd = await buscarDocumentosEmendas({ api: clienteApiPortal({ chave }), cache: docs, codigos, prazo: Date.now() + (Number(op['documentos-minutos']) || 20) * 60000, agora: agora.toISOString(), log })
+        infoDocs = { buscadas: rd.buscadas, pendentes: rd.pendentes, noCache: Object.keys(docs.emendas).length }
+        if (rd.erro) problemas.push(`documentos das emendas: ${rd.erro}`)
+        fs.mkdirSync(path.dirname(arqDocs), { recursive: true })
+        fs.writeFileSync(arqDocs, gravarGz(docs))
+      } catch (e) {
+        problemas.push(`documentos das emendas: ${e.message}`)
+      }
+    }
     try {
       const res = gravarEmendas({
-        e: regrasEmendas, agregado: emendas.agregado, pessoas, gravar, agora: geradoEm, log,
+        e: regrasEmendas, agregado: emendas.agregado, pessoas, gravar, agora: geradoEm, log, documentos: Object.keys(docs.emendas).length ? docs : null,
         fonte: 'Portal da Transparência (CGU) — emendas parlamentares e apoiamento de emendas (https://portaldatransparencia.gov.br/download-de-dados)',
       })
       tam.emendas = bytesEm
       conta.emendas = res.comEmendas + res.comApoios
-      emendas.resumo = { origem: emendas.origem, dadosDe: emendas.agregado.geradoEm, ...res }
+      emendas.resumo = { origem: emendas.origem, dadosDe: emendas.agregado.geradoEm, ...res, documentos: infoDocs }
     } catch (e) {
       problemas.push(`emendas: ${e.message}`)
     }
