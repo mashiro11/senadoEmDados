@@ -534,6 +534,7 @@ tr.linha-discrepante td { background: #fdecea; }
 .emendas-notas { margin: 14px 0 6px; font-size: 12px; }
 .emendas-notas summary { cursor: pointer; color: #374151; }
 .emendas-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+.emendas-cruzamento { margin: 8px 0; padding: 6px 10px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 4px; line-height: 1.45; }
 
 /* Aba "Eleição" (mesmo estilo no posicionamento-parlamentares, em eleicao.css) */
 .eleicao { font-size: 13px; }
@@ -573,3 +574,19 @@ tr.linha-discrepante td { background: #fdecea; }
 .eleicao-notas { margin: 14px 0 6px; font-size: 12px; }
 .eleicao-notas summary { cursor: pointer; color: #374151; }
 .eleicao-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+.eleicao-emendas { margin: 10px 0; padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; }
+.eleicao-emendas h5 { margin: 0 0 4px; font-size: 13px; }
+.eleicao-emendas ul { margin: 4px 0; padding-left: 18px; line-height: 1.5; }
+.eleicao-emendas p { margin: 4px 0 0; }
+
+/* Termos técnicos com explicação (mesmo estilo no posicionamento-parlamentares, em termo.css) */
+.termo { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: help; border-bottom: 1px dotted #6b7280; text-align: inherit; }
+.termo:hover, .termo.aberto { color: #1d4ed8; border-bottom-color: #1d4ed8; }
+.termo-i { display: inline-block; margin-left: 3px; width: 13px; height: 13px; line-height: 13px; border-radius: 50%; background: #e5e7eb; color: #374151; font-size: 9px; font-weight: 700; text-align: center; vertical-align: 1px; }
+.termo.aberto .termo-i { background: #1d4ed8; color: #fff; }
+.termo-def { display: block; margin: 4px 0 6px; padding: 6px 9px; background: #f1f5ff; border-left: 3px solid #1d4ed8; border-radius: 4px; font-size: 12px; font-weight: normal; line-height: 1.45; color: #1f2937; white-space: normal; text-align: left; }
+.glossario { margin: 10px 0; font-size: 12px; }
+.glossario summary { cursor: pointer; color: #374151; font-weight: 600; }
+.glossario dl { margin: 6px 0; }
+.glossario dt { font-weight: 600; margin-top: 6px; }
+.glossario dd { margin: 2px 0 0; line-height: 1.45; color: #374151; }

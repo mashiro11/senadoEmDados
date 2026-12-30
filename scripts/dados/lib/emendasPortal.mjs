@@ -102,7 +102,7 @@ export async function obterAgregado({ e, baixar, anterior = null, pastaLocal = n
     return { agregado, origem: `arquivos locais (${pastaLocal})`, problemas }
   }
 
-  const idadeDias = ant ? (Date.parse(agora) - Date.parse(ant.geradoEm)) / 864e5 : Infinity
+  const idadeDias = ant && ant.versao === e.VERSAO_AGREGADO ? (Date.parse(agora) - Date.parse(ant.geradoEm)) / 864e5 : Infinity
   if (!semDownload && idadeDias >= maxDias) {
     try {
       const zipEmendas = await baixar(e.URL_EMENDAS_ZIP)

@@ -23,6 +23,10 @@ export const URL_PORTAL = 'https://portaldatransparencia.gov.br/download-de-dado
 export const URL_EMENDAS_ZIP = `${URL_PORTAL}/emendas-parlamentares/UNICO`
 export const urlApoiamento = (ano) => `${URL_PORTAL}/apoiamento-emendas-parlamentares-documentos/${ano}`
 export const PRIMEIRO_ANO_APOIAMENTO = 2020
+// Todos os municípios de cada ano (para o cruzamento com a votação). Ao mudar o formato do agregado,
+// aumente a versão: um agregado de outra versão é baixado de novo (ou, sem download, usado como está).
+export const LIMITE_MUNICIPIOS = 1000
+export const VERSAO_AGREGADO = 2
 export const ARQ_EMENDAS = 'EmendasParlamentares.csv'
 export const ARQ_FAVORECIDOS = 'EmendasParlamentares_PorFavorecido.csv'
 export const ARQ_PIX = 'EmendasParlamentares_PlanodeTrabalhoTransferenciasEspeciais.csv'
@@ -281,7 +285,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, apoiamentos = [
       for (const k of ['e', 'p', 'rp', 'rec']) a[k] = r2(a[k])
       a.pix.v = r2(a.pix.v)
       a.fun = topObj(a.fun, 8)
-      a.mun = topObj(a.mun, 40)
+      a.mun = topObj(a.mun, LIMITE_MUNICIPIOS)
       a.ent = topEnt(a.ent, 20)
       a.pix.ben = topEnt(a.pix.ben, 20)
     }
@@ -290,13 +294,13 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, apoiamentos = [
     for (const a of Object.values(x.anos)) {
       for (const k of ['e', 'c', 'p']) a[k] = r2(a[k])
       a.com = topObj(a.com, 12)
-      a.mun = topObj(a.mun, 30)
+      a.mun = topObj(a.mun, LIMITE_MUNICIPIOS)
       a.fav = topEnt(a.fav, 20)
     }
   }
   const anos = new Set()
   Object.values(autores).forEach((x) => Object.keys(x.anos).forEach((a) => anos.add(a)))
-  return { geradoEm: agora, autores, apoiadores, anos: [...anos].filter((a) => /^\d{4}$/.test(a)).sort() }
+  return { versao: VERSAO_AGREGADO, geradoEm: agora, autores, apoiadores, anos: [...anos].filter((a) => /^\d{4}$/.test(a)).sort() }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,7 +443,7 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
     for (const k of ['e', 'p', 'rp', 'rec']) d[k] = r2(d[k])
     d.pix.v = r2(d.pix.v)
     d.mod = arred(d.mod); d.fun = arred(topObj(d.fun, 8)); d.g = arred(d.g); d.uf = arred(d.uf)
-    d.mun = arred(topObj(d.mun, 40)); d.ent = arred(topEnt(d.ent, 20)); d.pix.ben = arred(topEnt(d.pix.ben, 20))
+    d.mun = arred(topObj(d.mun, LIMITE_MUNICIPIOS)); d.ent = arred(topEnt(d.ent, 20)); d.pix.ben = arred(topEnt(d.pix.ben, 20))
     if (!d.pix.n) delete d.pix
   }
   const ap = {}
@@ -454,7 +458,7 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
   for (const d of Object.values(ap)) {
     for (const k of ['e', 'c', 'p']) d[k] = r2(d[k])
     d.tipo = arred(d.tipo); d.com = arred(topObj(d.com, 12)); d.uf = arred(d.uf)
-    d.mun = arred(topObj(d.mun, 30)); d.fav = arred(topEnt(d.fav, 20))
+    d.mun = arred(topObj(d.mun, LIMITE_MUNICIPIOS)); d.fav = arred(topEnt(d.fav, 20))
   }
   return { anos, ap, autores, apoiadores }
 }

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
-import { carregarEmendas, useCarga } from '../dados.js'
+import React from 'react'
+import { carregarEmendas, carregarEleicoes, useCarga } from '../dados.js'
 import {
   GRUPOS, ORDEM_GRUPOS, NOMES_TIPO_APOIO, indicadoresDoAno, separarMunicipio, urlFavorecido, formatarCnpj,
   urlConsultaAutor, urlConsultaApoiador,
 } from '../emendas.js'
+import { chaveMunicipio, eleicaoDoOrcamento, eleicaoDoAno, votacaoPorMunicipio } from '../eleicoes.js'
+import { Termo, Glossario } from './Termo.jsx'
 
 /*
  * Aba "Emendas" dos detalhes do parlamentar. O MESMO componente está no posicionamento-parlamentares
@@ -11,12 +13,12 @@ import {
  */
 const CASA = 'Senado'
 const PARLAMENTARES = 'senadores'
-
 /** { indice, dados }: null enquanto carrega; false = indisponível / sem emendas. */
 const useEmendas = (id) => {
   const { dados } = useCarga(() => carregarEmendas(id), [id])
   return dados ? { indice: dados[0], dados: dados[1] } : { indice: null, dados: null }
 }
+const useEleicoes = (id) => useCarga(() => carregarEleicoes(id), [id]).dados
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const moedaCurta = (v) => {
@@ -26,9 +28,13 @@ const moedaCurta = (v) => {
   if (a >= 1e3) return `R$ ${(v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil`
   return moeda.format(v)
 }
-const pct = (x) => (x == null ? '—' : `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`)
+const pct = (x) => (x == null || !Number.isFinite(x) ? '—' : `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`)
+const int = (n) => Number(n).toLocaleString('pt-BR')
 const data = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '')
 const titulo = (s) => String(s || '').toLowerCase().replace(/(^|[\s(/-])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase())
+
+const TERMO_GRUPO = { p: 'entidade', c: 'empresa', b: 'bancoBrasil' }
+const TERMO_APOIO = { RP8: 'rp8', RP9: 'rp9' }
 
 const Barra = ({ valor, max }) => (
   <span className="emendas-barra"><span style={{ width: `${max ? Math.max(1, (valor / max) * 100) : 0}%` }} /></span>
@@ -36,7 +42,7 @@ const Barra = ({ valor, max }) => (
 
 /** Lista dos maiores (até `n`, com "ver mais"). itens: [[rótulo, valor, extra]] */
 const Maiores = ({ titulo: t, itens, total, n = 8, vazio }) => {
-  const [todos, setTodos] = useState(false)
+  const [todos, setTodos] = React.useState(false)
   if (!itens.length) return vazio ? <p className="emendas-muted">{vazio}</p> : null
   const max = itens[0][1]
   const lista = todos ? itens : itens.slice(0, n)
@@ -67,92 +73,132 @@ const entidades = (obj) => Object.entries(obj || {}).sort((a, b) => b[1][2] - a[
   const url = urlFavorecido(cod)
   return [url ? <a href={url} target="_blank" rel="noopener noreferrer">{titulo(nome)}</a> : titulo(nome), v, `${formatarCnpj(cod)}${uf ? ` · ${uf}` : ''}`]
 })
-const municipios = (obj) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
-  const [m, uf] = separarMunicipio(k)
-  return [`${titulo(m)}${uf ? ` (${uf})` : ''}`, v]
-})
+/** Municípios, com a votação do parlamentar ali na eleição de referência (quando houver). */
+const municipios = (obj, uf, eleicao) => {
+  const votos = eleicao && eleicao.uf === uf ? votacaoPorMunicipio(eleicao) : null
+  return Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+    const [m, u] = separarMunicipio(k)
+    const x = votos && u === uf ? votos.get(chaveMunicipio(m)) : null
+    const extra = !votos || u !== uf ? null
+      : x && x[0] > 0 ? `Votação em ${eleicao.ano}: ${int(x[0])} votos (${pct(x[1] ? x[0] / x[1] : null)} do município)${x[2] ? ' · foi o mais votado' : ''}`
+        : `Sem votos no município em ${eleicao.ano}`
+    return [`${titulo(m)}${u ? ` (${u})` : ''}`, v, extra]
+  })
+}
 const simples = (obj) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v])
+
+/** Resumo do cruzamento: quanto do valor pago a municípios foi para onde o parlamentar teve votos. */
+const ResumoVotacao = ({ mun, uf, eleicao, rotulo }) => {
+  if (!eleicao || eleicao.uf !== uf) return null
+  const votos = votacaoPorMunicipio(eleicao)
+  let total = 0, comVoto = 0, nCom = 0, nTot = 0, somaV = 0, somaT = 0
+  for (const [k, v] of Object.entries(mun || {})) {
+    const [m, u] = separarMunicipio(k)
+    if (u !== uf) continue
+    total += v; nTot += 1
+    const x = votos.get(chaveMunicipio(m))
+    if (x && x[0] > 0) { comVoto += v; nCom += 1; somaV += x[0]; somaT += x[1] }
+  }
+  if (!total) return null
+  return (
+    <p className="emendas-cruzamento">
+      <strong>Votação nos municípios:</strong> {nCom} de {nTot} municípios de {uf} que receberam {rotulo} deram votos ao
+      parlamentar na eleição de {eleicao.ano} ({pct(total ? comVoto / total : null)} do valor).
+      No conjunto desses municípios teve {pct(somaT ? somaV / somaT : null)} dos votos nominais, contra {pct(eleicao.votosEstado ? eleicao.votos / eleicao.votosEstado : null)} no estado todo.
+    </p>
+  )
+}
 
 /** Indicadores do ano comparados à mediana da Casa. */
 const Comparacao = ({ d, uf, med }) => {
   if (!med) return null
   const x = indicadoresDoAno(d, uf)
   const linhas = [
-    ['Valor empenhado', moedaCurta(x.e), med.e == null ? '—' : moedaCurta(med.e)],
-    [`Pago a favorecidos com sede em ${uf}`, pct(x.ufProp), pct(med.ufProp)],
-    ['Municípios que receberam', x.nMun >= 40 ? '40 ou mais' : String(x.nMun), med.nMun == null ? '—' : String(Math.round(med.nMun))],
+    ['Valor empenhado', moedaCurta(x.e), med.e == null ? '—' : moedaCurta(med.e), 'empenhado'],
+    [`Pago a favorecidos com sede em ${uf}`, pct(x.ufProp), pct(med.ufProp), 'favorecido'],
+    ['Municípios que receberam', String(x.nMun), med.nMun == null ? '—' : String(Math.round(med.nMun))],
     ['Parte do município que mais recebeu', pct(x.maiorMun), pct(med.maiorMun)],
-    ['Parte paga a entidades privadas sem fins lucrativos', pct(x.priv), pct(med.priv)],
-    ['Parte paga diretamente a empresas', pct(x.emp), pct(med.emp)],
-    ['Parte em transferências especiais ("Pix")', pct(x.pix), pct(med.pix)],
+    ['Parte paga a entidades privadas sem fins lucrativos', pct(x.priv), pct(med.priv), 'entidade'],
+    ['Parte paga diretamente a empresas', pct(x.emp), pct(med.emp), 'empresa'],
+    ['Parte em transferências especiais ("Pix")', pct(x.pix), pct(med.pix), 'pix'],
   ]
   return (
     <div className="emendas-bloco">
       <h5>Comparação com os colegas</h5>
       <table className="emendas-comp">
-        <thead><tr><th /><th>Este parlamentar</th><th>Mediana ({med.n} {PARLAMENTARES})</th></tr></thead>
-        <tbody>{linhas.map(([a, b, c]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody>
+        <thead><tr><th /><th>Este parlamentar</th><th><Termo t="mediana">Mediana</Termo> ({med.n} {PARLAMENTARES})</th></tr></thead>
+        <tbody>{linhas.map(([a, b, c, t]) => <tr key={a}><td>{t ? <Termo t={t}>{a}</Termo> : a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody>
       </table>
       <p className="emendas-muted">
-        A mediana é o valor do meio entre os {PARLAMENTARES} com emendas no mesmo orçamento: metade fica acima, metade abaixo.
         As partes consideram só os pagamentos com destino conhecido (sem o Banco do Brasil como conta de repasse).
       </p>
     </div>
   )
 }
 
-const AnoIndividual = ({ ano, d, uf, med }) => {
-  const destinos = ORDEM_GRUPOS.filter((g) => d.g && d.g[g] > 0).map((g) => [GRUPOS[g], d.g[g]])
+const AnoIndividual = ({ ano, d, uf, med, eleicoes }) => {
+  const destinos = ORDEM_GRUPOS.filter((g) => d.g && d.g[g] > 0).map((g) => [TERMO_GRUPO[g] ? <Termo t={TERMO_GRUPO[g]}>{GRUPOS[g]}</Termo> : GRUPOS[g], d.g[g]])
   const totalDest = destinos.reduce((s, x) => s + x[1], 0)
   const pixBen = d.pix ? entidades(d.pix.ben) : []
+  const eleicao = eleicaoDoOrcamento(eleicoes, ano)
   return (
     <div className="emendas-ano">
       <div className="emendas-cartoes">
-        <div><span>Empenhado</span><strong>{moeda.format(d.e)}</strong></div>
-        <div><span>Pago (inclui restos a pagar)</span><strong>{moeda.format(d.p + d.rp)}</strong></div>
+        <div><span><Termo t="empenhado">Empenhado</Termo></span><strong>{moeda.format(d.e)}</strong></div>
+        <div><span><Termo t="pago">Pago</Termo> (inclui <Termo t="restos">restos a pagar</Termo>)</span><strong>{moeda.format(d.p + d.rp)}</strong></div>
         <div><span>Emendas</span><strong>{d.n}</strong></div>
-        <div><span>Transferências especiais ("Pix")</span><strong>{pct(d.e ? ((d.mod && d.mod.pix) || 0) / d.e : null)}</strong></div>
+        <div><span><Termo t="pix">Transferências especiais</Termo></span><strong>{pct(d.e ? ((d.mod && d.mod.pix) || 0) / d.e : null)}</strong></div>
       </div>
-      <Maiores titulo="Quem recebeu os pagamentos" itens={destinos} total={totalDest} n={6} vazio="Ainda não há pagamentos registrados por favorecido." />
+      <Maiores titulo={<Termo t="favorecido">Quem recebeu os pagamentos</Termo>} itens={destinos} total={totalDest} n={6} vazio="Ainda não há pagamentos registrados por favorecido." />
       <Comparacao d={d} uf={uf} med={med} />
-      <Maiores titulo="Municípios que mais receberam" itens={municipios(d.mun)} total={totalDest} />
+      <ResumoVotacao mun={d.mun} uf={uf} eleicao={eleicao} rotulo="pagamentos destas emendas" />
+      <Maiores titulo="Municípios que mais receberam" itens={municipios(d.mun, uf, eleicao)} total={totalDest} />
       <Maiores titulo="Entidades privadas e empresas que mais receberam" itens={entidades(d.ent)} total={totalDest} />
-      <Maiores titulo="Áreas (função do orçamento), pelo valor empenhado" itens={simples(d.fun)} total={d.e} n={5} />
+      <Maiores titulo={<>Áreas (<Termo t="funcao">função do orçamento</Termo>), pelo valor empenhado</>} itens={simples(d.fun)} total={d.e} n={5} />
       {d.pix && d.pix.n > 0 && (
         <>
-          <Maiores titulo={'Destinos declarados nos planos de ação das transferências especiais ("Pix")'} itens={pixBen} n={6} />
+          <Maiores titulo={<>Destinos declarados nos planos de ação das <Termo t="pix">transferências especiais</Termo></>} itens={pixBen} n={6} />
           {d.pix.imp > 0 && <p className="emendas-muted">{d.pix.imp} plano(s) de ação com impedimento (não entram na lista).</p>}
         </>
       )}
-      <p className="emendas-muted">Orçamento de {ano}: as emendas são apresentadas no ano anterior, na votação do orçamento.</p>
+      <p className="emendas-muted">
+        Orçamento de {ano}: as emendas foram apresentadas em {Number(ano) - 1}
+        {eleicao ? `, no mandato conquistado na eleição de ${eleicao.ano}` : ''}.
+      </p>
     </div>
   )
 }
 
-const AnoApoio = ({ d }) => (
-  <div className="emendas-ano">
-    <div className="emendas-cartoes">
-      <div><span>Empenhos apoiados</span><strong>{d.n}</strong></div>
-      <div><span>Valor empenhado</span><strong>{moeda.format(d.e)}</strong></div>
-      <div><span>Pago</span><strong>{moeda.format(d.p)}</strong></div>
-      {d.ret > 0 && <div><span>Apoios retirados</span><strong>{d.ret}</strong></div>}
+const AnoApoio = ({ ano, d, uf, eleicoes }) => {
+  const eleicao = eleicaoDoAno(eleicoes, ano)
+  return (
+    <div className="emendas-ano">
+      <div className="emendas-cartoes">
+        <div><span>Empenhos apoiados</span><strong>{d.n}</strong></div>
+        <div><span><Termo t="empenhado">Valor empenhado</Termo></span><strong>{moeda.format(d.e)}</strong></div>
+        <div><span><Termo t="pago">Pago</Termo></span><strong>{moeda.format(d.p)}</strong></div>
+        {d.ret > 0 && <div><span><Termo t="apoioRetirado">Apoios retirados</Termo></span><strong>{d.ret}</strong></div>}
+      </div>
+      <Maiores titulo="Tipo de emenda" itens={simples(d.tipo).map(([k, v]) => [TERMO_APOIO[k] ? <Termo t={TERMO_APOIO[k]}>{NOMES_TIPO_APOIO[k]}</Termo> : (NOMES_TIPO_APOIO[k] || k), v])} total={d.e} n={3} />
+      <Maiores titulo={<Termo t="autorFormal">Autor formal (comissão ou relator)</Termo>} itens={simples(d.com).map(([k, v]) => [titulo(k), v])} total={d.e} n={5} />
+      <ResumoVotacao mun={d.mun} uf={uf} eleicao={eleicao} rotulo="os apoios" />
+      <Maiores titulo="Municípios" itens={municipios(d.mun, uf, eleicao)} total={d.e} />
+      <Maiores titulo={<Termo t="favorecido">Favorecidos</Termo>} itens={entidades(d.fav)} total={d.e} />
     </div>
-    <Maiores titulo="Tipo de emenda" itens={simples(d.tipo).map(([k, v]) => [NOMES_TIPO_APOIO[k] || k, v])} total={d.e} n={3} />
-    <Maiores titulo="Autor formal (comissão ou relator)" itens={simples(d.com).map(([k, v]) => [titulo(k), v])} total={d.e} n={5} />
-    <Maiores titulo="Municípios" itens={municipios(d.mun)} total={d.e} />
-    <Maiores titulo="Favorecidos" itens={entidades(d.fav)} total={d.e} />
-  </div>
-)
+  )
+}
 
 const anosOrdenados = (obj) => Object.keys(obj || {}).sort((a, b) => b - a)
 
 const Emendas = ({ parlamentar, uf }) => {
   const { indice, dados } = useEmendas(parlamentar.id)
+  const el = useEleicoes(parlamentar.id)
+  const eleicoes = (el && el.eleicoes) || []
   const anos = anosOrdenados(dados && dados.anos)
   const anosAp = anosOrdenados(dados && dados.ap)
-  const [ano, setAno] = useState(null)
-  const [anoAp, setAnoAp] = useState(null)
-  useEffect(() => { setAno(null); setAnoAp(null) }, [parlamentar.id])
+  const [ano, setAno] = React.useState(null)
+  const [anoAp, setAnoAp] = React.useState(null)
+  React.useEffect(() => { setAno(null); setAnoAp(null) }, [parlamentar.id])
 
   if (indice === null || dados === null) return <p className="emendas-muted">Carregando emendas…</p>
   if (indice === false) return <p className="emendas-muted">Os dados de emendas ainda não estão disponíveis neste site.</p>
@@ -164,16 +210,17 @@ const Emendas = ({ parlamentar, uf }) => {
   return (
     <section className="emendas">
       <p className="emendas-intro">
-        Emendas individuais são a parte do Orçamento da União que cada parlamentar indica todo ano, com execução
+        <Termo t="rp6">Emendas individuais</Termo> são a parte do Orçamento da União que cada parlamentar indica todo ano, com execução
         obrigatória. Os valores e os destinos vêm do Portal da Transparência (CGU), com dados de {data(indice.dadosDe)}.
         Concentração ou repetição de destinos não indica irregularidade: mostra onde vale olhar com mais atenção.
+        Nos municípios, aparece também a votação do parlamentar na eleição que deu o mandato (aba "Eleição").
       </p>
 
       {!anos.length ? (
         <p className="emendas-muted">Nenhuma emenda individual encontrada no Portal da Transparência para este nome e mandato (dados desde o orçamento de 2015).</p>
       ) : (
         <>
-          <h4>Emendas individuais</h4>
+          <h4><Termo t="rp6">Emendas individuais</Termo></h4>
           <div className="emendas-rolagem">
             <table className="emendas-anos">
               <thead><tr><th>Orçamento</th><th>Empenhado</th><th>Pago</th><th>Emendas</th><th title={`Parte paga a favorecidos com sede em ${uf}`}>Sede em {uf}</th></tr></thead>
@@ -194,7 +241,7 @@ const Emendas = ({ parlamentar, uf }) => {
               </tbody>
             </table>
           </div>
-          {anoSel && <AnoIndividual key={anoSel} ano={anoSel} d={dados.anos[anoSel]} uf={uf} med={indice.medianas && indice.medianas[anoSel]} />}
+          {anoSel && <AnoIndividual key={anoSel} ano={anoSel} d={dados.anos[anoSel]} uf={uf} med={indice.medianas && indice.medianas[anoSel]} eleicoes={eleicoes} />}
           {codigos.length > 0 && (
             <p className="emendas-muted">
               <a href={urlConsultaAutor(codigos, anos[anos.length - 1], anos[0])} target="_blank" rel="noopener noreferrer">Ver as emendas no Portal da Transparência</a>
@@ -203,9 +250,9 @@ const Emendas = ({ parlamentar, uf }) => {
         </>
       )}
 
-      <h4>Apoios a emendas de comissão e de relator</h4>
+      <h4>Apoios a <Termo t="rp8">emendas de comissão</Termo> e de <Termo t="rp9">relator</Termo></h4>
       <p className="emendas-muted">
-        Desde 2020, quem pede (apoia) a destinação de recursos de emendas de comissão (RP 8) e, até 2022, de relator (RP 9) é registrado
+        Desde 2020, quem pede a destinação de recursos dessas emendas (o <Termo t="apoiador">apoiador</Termo>) é registrado
         empenho a empenho. Um mesmo empenho pode ter mais de um apoiador; o valor aparece inteiro para cada um.
       </p>
       {!anosAp.length ? (
@@ -219,12 +266,14 @@ const Emendas = ({ parlamentar, uf }) => {
               </button>
             ))}
           </div>
-          {anoApSel && <AnoApoio key={anoApSel} d={dados.ap[anoApSel]} />}
+          {anoApSel && <AnoApoio key={anoApSel} ano={anoApSel} d={dados.ap[anoApSel]} uf={uf} eleicoes={eleicoes} />}
           <p className="emendas-muted">
             <a href={urlConsultaApoiador(codAp, anosAp[anosAp.length - 1] - 1, anosAp[0])} target="_blank" rel="noopener noreferrer">Ver os apoios no Portal da Transparência</a>
           </p>
         </>
       )}
+
+      <Glossario titulo="Glossário: termos desta aba" termos={['emenda', 'rp6', 'rp7', 'rp8', 'rp9', 'autorFormal', 'apoiador', 'apoioRetirado', 'pix', 'finalidade', 'empenhado', 'pago', 'restos', 'favorecido', 'entidade', 'empresa', 'bancoBrasil', 'funcao', 'mediana']} />
 
       <details className="emendas-notas">
         <summary>Como estes números são montados</summary>
@@ -232,8 +281,8 @@ const Emendas = ({ parlamentar, uf }) => {
           <li>Autor e apoiador são ligados ao parlamentar pelo nome no Portal, pelos anos do mandato na {CASA} e pelo estado que mais recebeu. Emendas apresentadas como parlamentar de outra Casa não entram.</li>
           <li>"Empenhado" e "pago" vêm da execução de cada emenda; "pago" soma o pago no próprio ano e os restos a pagar pagos depois.</li>
           <li>"Quem recebeu" usa os pagamentos por favorecido. Até 2024, parte dos repasses aparece como paga ao Banco do Brasil, a conta usada no repasse, sem o destino final; essa parte fica fora das porcentagens.</li>
-          <li>Empresas aparecem quando o órgão federal paga o fornecedor diretamente (compras e obras feitas com a emenda). O estado é o da sede de quem recebeu: uma máquina comprada de um fornecedor de outro estado e entregue a um município do estado do parlamentar conta para o estado do fornecedor.</li>
-          <li>As listas mostram até 40 municípios e 20 favorecidos por ano.</li>
+          <li>Empresas aparecem quando o órgão federal paga o fornecedor diretamente. O estado é o da sede de quem recebeu: uma máquina comprada de um fornecedor de outro estado e entregue a um município do estado do parlamentar conta para o estado do fornecedor.</li>
+          <li>A votação nos municípios é a da eleição que deu o mandato em que a emenda foi apresentada (para os apoios, a do mandato em curso no ano do apoio). Municípios são comparados pelo nome.</li>
         </ul>
       </details>
     </section>

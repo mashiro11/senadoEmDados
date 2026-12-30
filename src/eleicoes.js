@@ -215,3 +215,84 @@ export const limitesPorQuantis = (valores) => {
   if (!v.length) return [0, 0, 0, 0]
   return [0.2, 0.4, 0.6, 0.8].map((q) => v[Math.min(v.length - 1, Math.floor(q * v.length))])
 }
+
+// ---------------------------------------------------------------------------------------------
+// Cruzamento com as emendas (arquivo emendas/<id>.json, ver emendas.js)
+// ---------------------------------------------------------------------------------------------
+
+/** Chave para comparar nomes de município (IBGE x Portal da Transparência). */
+export const chaveMunicipio = (nome) => String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  .replace(/[^A-Z0-9]+/g, ' ').replace(/\b(D|DE|DA|DO|DAS|DOS)\b/g, ' ').replace(/\s+/g, '').trim()
+
+/**
+ * Orçamentos ligados a uma eleição. "antes": os quatro orçamentos até o ano da eleição (emendas que já
+ * chegavam aos municípios quando o eleitor votou). "mandato": os orçamentos emendados durante o mandato
+ * conquistado (a emenda do orçamento do ano Y é apresentada em Y-1).
+ */
+export const orcamentosDaEleicao = (r) => {
+  const antes = [r.ano - 3, r.ano - 2, r.ano - 1, r.ano]
+  let mandato = []
+  if (r.legislatura) { const ini = 1795 + 4 * r.legislatura; mandato = [ini + 1, ini + 2, ini + 3, ini + 4] }
+  else if (r.mandato) for (let a = Number(r.mandato[0]) + 1; a <= Number(r.mandato[1]); a++) mandato.push(a)
+  return { antes, mandato }
+}
+
+/** Valor pago a municípios (emendas individuais) por chave de município, nos orçamentos dados, num estado. */
+export const emendasPorMunicipio = (emendas, anos, uf) => {
+  const out = new Map()
+  if (!emendas || !emendas.anos) return out
+  for (const a of anos) {
+    const d = emendas.anos[a]
+    if (!d || !d.mun) continue
+    for (const [k, v] of Object.entries(d.mun)) {
+      const i = k.lastIndexOf('|')
+      if (i >= 0 && k.slice(i + 1) !== uf) continue
+      const c = chaveMunicipio(i >= 0 ? k.slice(0, i) : k)
+      out.set(c, (out.get(c) || 0) + v)
+    }
+  }
+  return out
+}
+
+/**
+ * Cruza uma eleição com as emendas: por município (pelo código usado no mapa) o valor antes da eleição e no
+ * mandato, e um resumo de como votaram os municípios que receberam emendas antes da eleição.
+ */
+export const cruzarEleicaoEmendas = (r, emendas) => {
+  const { antes, mandato } = orcamentosDaEleicao(r)
+  const ea = emendasPorMunicipio(emendas, antes, r.uf)
+  const em = emendasPorMunicipio(emendas, mandato, r.uf)
+  const porCod = new Map()
+  const acum = { com: { v: 0, t: 0, n: 0, valor: 0 }, sem: { v: 0, t: 0, n: 0 } }
+  for (const m of r.mun) {
+    const c = chaveMunicipio(m[M.nome])
+    const a = ea.get(c) || 0
+    const b = em.get(c) || 0
+    if (a || b) porCod.set(String(m[M.cod]), [a, b])
+    const g = a > 0 ? acum.com : acum.sem
+    g.v += m[M.votos]; g.t += m[M.total]; g.n += 1
+    if (a > 0) acum.com.valor += a
+  }
+  const temAntes = [...ea.values()].some((v) => v > 0)
+  const temMandato = [...em.values()].some((v) => v > 0)
+  return {
+    antes, mandato, porCod, temAntes, temMandato,
+    totalAntes: [...ea.values()].reduce((s, v) => s + v, 0),
+    totalMandato: [...em.values()].reduce((s, v) => s + v, 0),
+    resumo: {
+      municipiosComEmenda: acum.com.n,
+      valorComVoto: acum.com.valor,
+      parteDosVotos: r.votos ? acum.com.v / r.votos : null,
+      mediaCom: acum.com.t ? acum.com.v / acum.com.t : null, // % dos votos do município, onde houve emenda
+      mediaSem: acum.sem.t ? acum.sem.v / acum.sem.t : null, // e onde não houve (só municípios em que teve voto)
+    },
+  }
+}
+
+/** Eleição que deu o mandato em que o orçamento do ano Y foi emendado (a última com ano <= Y-2). */
+export const eleicaoDoOrcamento = (eleicoes, ano) => (eleicoes || []).filter((r) => r.ano <= Number(ano) - 2).sort((a, b) => b.ano - a.ano)[0] || null
+/** Eleição que deu o mandato vigente no ano Y (para os apoios, registrados no próprio ano). */
+export const eleicaoDoAno = (eleicoes, ano) => (eleicoes || []).filter((r) => r.ano <= Number(ano) - 1).sort((a, b) => b.ano - a.ano)[0] || null
+
+/** Votação de uma eleição por chave de município: Map(chave -> [votos, total do município, foi o mais votado]). */
+export const votacaoPorMunicipio = (r) => new Map((r ? r.mun : []).map((m) => [chaveMunicipio(m[M.nome]), [m[M.votos], m[M.total], m[M.primeiro]]]))
