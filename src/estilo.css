@@ -546,6 +546,20 @@ tr.linha-discrepante td { background: #fdecea; }
 .emendas-desc-bt { border: 0; background: none; color: #1d4ed8; cursor: pointer; padding: 2px 0; font-size: 12px; }
 .emendas-desc { margin: 2px 0 4px; padding-left: 16px; color: #374151; line-height: 1.4; }
 
+.apoios-grupos { list-style: none; margin: 6px 0; padding: 0; }
+.apoios-grupos > li { border-bottom: 1px solid #eef0f3; }
+.apoios-grupos > li.aberto { background: #fafbff; }
+.apoios-grupo { display: flex; align-items: flex-start; gap: 6px; padding: 6px 0; }
+.apoios-grupo-bt { border: 0; background: none; cursor: pointer; padding: 0 2px; font-size: 13px; color: #1d4ed8; line-height: 1.4; }
+.apoios-grupo-rot { flex: 1; cursor: pointer; min-width: 0; }
+.apoios-grupo-val { width: 30%; min-width: 120px; text-align: right; white-space: nowrap; }
+.apoios-grupo-val .emendas-barra { margin-top: 4px; }
+.apoios-itens { padding: 0 0 8px 20px; }
+.apoios-tabela { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 12px; }
+.apoios-tabela th, .apoios-tabela td { padding: 4px 6px 4px 0; border-bottom: 1px solid #f1f2f4; vertical-align: top; text-align: left; }
+.apoios-tabela th { color: #4b5563; font-weight: 600; }
+.apoios-tabela td.num { text-align: right; white-space: nowrap; }
+
 /* Aba "Eleição" (mesmo estilo no posicionamento-parlamentares, em eleicao.css) */
 .eleicao { font-size: 13px; }
 .eleicao-intro { margin: 8px 0; line-height: 1.45; }

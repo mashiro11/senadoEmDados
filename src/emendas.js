@@ -26,7 +26,7 @@ export const PRIMEIRO_ANO_APOIAMENTO = 2020
 // Todos os municípios de cada ano (para o cruzamento com a votação). Ao mudar o formato do agregado,
 // aumente a versão: um agregado de outra versão é baixado de novo (ou, sem download, usado como está).
 export const LIMITE_MUNICIPIOS = 1000
-export const VERSAO_AGREGADO = 3
+export const VERSAO_AGREGADO = 4
 export const ARQ_EMENDAS = 'EmendasParlamentares.csv'
 export const ARQ_FAVORECIDOS = 'EmendasParlamentares_PorFavorecido.csv'
 export const ARQ_PIX = 'EmendasParlamentares_PlanodeTrabalhoTransferenciasEspeciais.csv'
@@ -172,7 +172,26 @@ const topEnt = (obj, n) => Object.fromEntries(Object.entries(obj).sort((a, b) =>
 const r2 = (v) => Math.round(v * 100) / 100
 
 const novoAnoAutor = () => ({ e: 0, p: 0, rp: 0, n: 0, mod: {}, fun: {}, g: {}, uf: {}, mun: {}, ent: {}, rec: 0, pix: { v: 0, imp: 0, n: 0, ben: {}, obj: {} }, conv: {}, parc: {}, empEm: [] })
-const novoAnoApoio = () => ({ e: 0, c: 0, p: 0, n: 0, ret: 0, tipo: {}, com: {}, uf: {}, mun: {}, fav: {} })
+const novoAnoApoio = () => ({ e: 0, c: 0, p: 0, n: 0, ret: 0, tipo: {}, com: {}, uf: {}, mun: {}, fav: {}, lin: {} })
+/**
+ * Cada empenho apoiado (linha do arquivo de apoiamento), para a aba agrupar como o usuário quiser:
+ * [tipo (RP8/RP9), autor formal, ação orçamentária, unidade gestora, favorecido, CNPJ, município do favorecido,
+ *  UF, empenho (código do documento), localidade de aplicação, empenhado, cancelado, pago]
+ */
+export const LINHA_APOIO = { tipo: 0, autor: 1, acao: 2, ug: 3, fav: 4, cnpj: 5, mun: 6, uf: 7, empenho: 8, local: 9, e: 10, c: 11, p: 12 }
+const CAMPOS_TABELA = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9])
+
+/** Linhas dos apoios de um ano do arquivo do parlamentar, como objetos (com os textos da tabela). */
+export const linhasApoio = (resumo, ano) => {
+  const d = resumo && resumo.ap && resumo.ap[ano]
+  if (!d || !Array.isArray(d.lin)) return []
+  const t = (x) => (typeof x === 'number' && resumo.tab ? resumo.tab[x] : x)
+  return d.lin.map((l) => ({
+    tipo: t(l[0]), autor: t(l[1]), acao: t(l[2]), ug: t(l[3]), fav: t(l[4]), cnpj: t(l[5]), mun: t(l[6]), uf: t(l[7]),
+    empenho: l[8], local: t(l[9]), e: l[10], c: l[11], p: l[12],
+  }))
+}
+export const urlEmpenho = (codigo) => (codigo ? `https://portaldatransparencia.gov.br/despesas/documento/empenho/${encodeURIComponent(codigo)}` : null)
 
 /**
  * Etapa 1. fontes: { emendas, favorecidos, pix } = iteráveis de texto (ou null) e
@@ -307,7 +326,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
   for (const { ano: anoArq, fonte } of apoiamentos) {
     let ix, linhas = 0
     await lerCsvFonte(fonte, (c, cab) => {
-      if (!ix) ix = indices(cab, { cod: 'Código Apoiador', nome: 'Apoiador', data: 'Data do Apoio', ret: 'Data Retirada do Apoio', codFav: 'Código favorecido', fav: 'Favorecido', uf: 'UF Favorecido', mun: 'Município Favorecido', tipo: 'Tipo de Emenda', autor: 'Nome do Autor da Emenda', e: 'Valor Empenhado', cc: 'Valor Cancelado', p: 'Valor Pago' })
+      if (!ix) ix = indices(cab, { cod: 'Código Apoiador', nome: 'Apoiador', data: 'Data do Apoio', ret: 'Data Retirada do Apoio', codFav: 'Código favorecido', fav: 'Favorecido', uf: 'UF Favorecido', mun: 'Município Favorecido', tipo: 'Tipo de Emenda', autor: 'Nome do Autor da Emenda', e: 'Valor Empenhado', cc: 'Valor Cancelado', p: 'Valor Pago', emp: 'Empenho', ug: 'UG', acao: 'Ação', local: 'Localidade de aplicação do recurso' })
       const cod = c[ix.cod]
       if (!cod) return
       linhas += 1
@@ -327,6 +346,9 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       soma(a.uf, uf, e)
       if (c[ix.mun]) soma(a.mun, `${c[ix.mun]}|${uf}`, e)
       somaEnt(a.fav, c[ix.codFav] || c[ix.fav], c[ix.fav], uf, e)
+      const kl = `${c[ix.emp]}|${c[ix.codFav]}`
+      const l = a.lin[kl] || (a.lin[kl] = [c[ix.tipo] || '', c[ix.autor] || '', corta(c[ix.acao], 160), corta(c[ix.ug], 80), corta(c[ix.fav], 120), c[ix.codFav] || '', c[ix.mun] || '', uf, c[ix.emp] || '', c[ix.local] || '', 0, 0, 0])
+      l[10] += e; l[11] += valorBR(c[ix.cc]); l[12] += valorBR(c[ix.p])
     })
     log(`Apoiamentos ${anoArq}: ${linhas} linhas.`)
   }
@@ -355,6 +377,7 @@ export const agregarPortal = async ({ emendas, favorecidos, pix, convenios = nul
       a.com = topObj(a.com, 12)
       a.mun = topObj(a.mun, LIMITE_MUNICIPIOS)
       a.fav = topEnt(a.fav, 20)
+      a.lin = Object.values(a.lin).map((l) => { l[10] = r2(l[10]); l[11] = r2(l[11]); l[12] = r2(l[12]); return l }).sort((x, y) => y[10] - x[10])
     }
   }
   const anos = new Set()
@@ -520,14 +543,22 @@ export const resumirPessoa = (agregado, { autores = [], apoiadores = [] }) => {
       for (const k of ['e', 'c', 'p', 'n', 'ret']) d[k] += a[k]
       for (const k of ['tipo', 'com', 'uf', 'mun']) somaObjs(d[k], a[k])
       somaEnts(d.fav, a.fav)
+      d.lin = [...(Array.isArray(d.lin) ? d.lin : []), ...(a.lin || [])]
     }
   }
   for (const d of Object.values(ap)) {
+    d.lin = (Array.isArray(d.lin) ? d.lin : []).sort((x, y) => y[10] - x[10])
     for (const k of ['e', 'c', 'p']) d[k] = r2(d[k])
     d.tipo = arred(d.tipo); d.com = arred(topObj(d.com, 12)); d.uf = arred(d.uf)
     d.mun = arred(topObj(d.mun, LIMITE_MUNICIPIOS)); d.fav = arred(topEnt(d.fav, 20))
   }
-  return { anos, ap, autores, apoiadores }
+  // linhas dos apoios: textos repetidos (tipo, autor formal, ação, órgão, favorecido, CNPJ, município, local)
+  // viram índices numa tabela única do parlamentar (`tab`); ver linhasApoio
+  const tab = []
+  const pos = new Map()
+  const ref = (x) => { if (!pos.has(x)) { pos.set(x, tab.length); tab.push(x) } return pos.get(x) }
+  for (const d of Object.values(ap)) d.lin = d.lin.map((l) => l.map((x, i) => (CAMPOS_TABELA.has(i) ? ref(x) : x)))
+  return { anos, ap, autores, apoiadores, ...(tab.length ? { tab } : {}) }
 }
 
 /** Indicadores de um ano (para comparar com a mediana da Casa). */

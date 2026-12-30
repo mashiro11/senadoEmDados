@@ -44,3 +44,15 @@ test('chave recusada interrompe a busca', async () => {
   assert.match(r.erro, /chave da API recusada/)
   assert.equal(r.buscadas, 0)
 })
+
+test('linhas dos apoios: textos em tabela única, decodificados por linhasApoio', async () => {
+  const { agregarPortal, resumirPessoa, linhasApoio } = await import('../src/emendas.js')
+  const cab = '"Código Apoiador";"Apoiador";"Data do Apoio";"Data Retirada do Apoio";"Empenho";"Código favorecido";"Favorecido";"UF Favorecido";"Município Favorecido";"Tipo de Emenda";"Nome do Autor da Emenda";"Localidade de aplicação do recurso";"UG";"Ação";"Valor Empenhado";"Valor Cancelado";"Valor Pago"\n'
+  const l = (emp, fav, v) => `"9";"FULANO";"2025-03-10 09:00:00";"";"${emp}";"${fav}";"FUNDO ${fav}";"AL";"MACEIO";"RP8";"COM. DA SAUDE";"MACEIÓ - AL";"FNS";"CUSTEIO DA ATENCAO PRIMARIA";"${v}";"0,00";"${v}"\n`
+  const ag = await agregarPortal({ apoiamentos: [{ ano: 2025, fonte: [cab + l('X1', '1', '10,00') + l('X2', '2', '5,00') + l('X1', '1', '1,00')] }] })
+  const r = resumirPessoa(ag, { apoiadores: ['9'] })
+  const ls = linhasApoio(r, '2025')
+  assert.equal(ls.length, 2) // X1 repetido é somado
+  assert.deepEqual([ls[0].empenho, ls[0].e, ls[0].autor, ls[0].acao, ls[0].local], ['X1', 11, 'COM. DA SAUDE', 'CUSTEIO DA ATENCAO PRIMARIA', 'MACEIÓ - AL'])
+  assert.ok(r.tab.includes('COM. DA SAUDE'))
+})

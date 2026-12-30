@@ -2,7 +2,7 @@ import React from 'react'
 import { carregarEmendas, carregarEleicoes, useCarga } from '../dados.js'
 import {
   GRUPOS, ORDEM_GRUPOS, NOMES_TIPO_APOIO, indicadoresDoAno, separarMunicipio, urlFavorecido, formatarCnpj,
-  urlConsultaAutor, urlConsultaApoiador,
+  urlConsultaAutor, urlConsultaApoiador, linhasApoio, urlEmpenho,
 } from '../emendas.js'
 import { chaveMunicipio, eleicaoDoOrcamento, eleicaoDoAno, votacaoPorMunicipio } from '../eleicoes.js'
 import { Termo, Glossario } from './Termo.jsx'
@@ -239,8 +239,125 @@ const AnoIndividual = ({ ano, d, uf, med, eleicoes, docs }) => {
   )
 }
 
-const AnoApoio = ({ ano, d, uf, eleicoes }) => {
+/*
+ * Apoios de um ano, agrupáveis: por tipo de emenda, autor formal, município, finalidade ou favorecido.
+ * Clicar num grupo mostra os empenhos que o compõem (como o agrupamento por CNPJ nos gastos da cota).
+ */
+/**
+ * Local de aplicação do recurso: o município ("SÃO MIGUEL DOS CAMPOS - AL" -> "SÃO MIGUEL DOS CAMPOS|AL"); se a
+ * localidade não for um município ("Nacional", "AMAPÁ (UF)"), ela mesma; sem localidade, a sede do favorecido.
+ */
+const municipioAplicacao = (l) => {
+  const m = /^(.+) - ([A-Z]{2})$/.exec(l.local || '')
+  if (m) return `${m[1]}|${m[2]}`
+  if (l.local) return `@${l.local}`
+  return `${l.mun}|${l.uf}`
+}
+const mostrarLocal = (k) => (k.startsWith('@') ? `${titulo(k.slice(1)).replace(/\(Uf\)$/, '(estado inteiro)')} — sem município definido` : destinoLocal(k))
+
+const AGRUPAMENTOS = [
+  ['tipo', 'Tipo de emenda', (l) => l.tipo, (k) => (TERMO_APOIO[k] ? <Termo t={TERMO_APOIO[k]}>{NOMES_TIPO_APOIO[k]}</Termo> : (NOMES_TIPO_APOIO[k] || k))],
+  ['autor', 'Autor formal', (l) => l.autor, (k) => titulo(k)],
+  ['mun', 'Município', municipioAplicacao, mostrarLocal],
+  ['acao', 'Finalidade (ação)', (l) => l.acao, (k) => frase(k)],
+  ['fav', 'Favorecido', (l) => `${l.cnpj}|${l.fav}`, (k) => titulo(k.slice(k.indexOf('|') + 1))],
+]
+
+const ItensApoio = ({ itens, por }) => {
+  const [todos, setTodos] = React.useState(false)
+  const lista = todos ? itens : itens.slice(0, 25)
+  return (
+    <div className="apoios-itens">
+      <div className="emendas-rolagem">
+        <table className="apoios-tabela">
+          <thead><tr>
+            {por !== 'fav' && <th>Favorecido</th>}
+            {por !== 'acao' && <th><Termo t="acao">Finalidade</Termo></th>}
+            {por !== 'autor' && <th><Termo t="autorFormal">Autor formal</Termo></th>}
+            {por !== 'mun' && <th>Município</th>}
+            <th><Termo t="empenhado">Empenhado</Termo></th><th><Termo t="pago">Pago</Termo></th><th>Empenho</th>
+          </tr></thead>
+          <tbody>
+            {lista.map((l, i) => {
+              const url = urlFavorecido(l.cnpj)
+              return (
+                <tr key={i}>
+                  {por !== 'fav' && <td>{url ? <a href={url} target="_blank" rel="noopener noreferrer">{titulo(l.fav)}</a> : titulo(l.fav)}<div className="emendas-muted">{formatarCnpj(l.cnpj)}{l.mun ? ` · sede em ${titulo(l.mun)} (${l.uf})` : ''}</div></td>}
+                  {por !== 'acao' && <td>{frase(l.acao)}<div className="emendas-muted">{titulo(l.ug)}</div></td>}
+                  {por !== 'autor' && <td>{titulo(l.autor)}<div className="emendas-muted">{l.tipo}</div></td>}
+                  {por !== 'mun' && <td>{mostrarLocal(municipioAplicacao(l))}</td>}
+                  <td className="num">{moeda.format(l.e)}{l.c > 0 && <div className="emendas-muted">cancelado {moedaCurta(l.c)}</div>}</td>
+                  <td className="num">{moeda.format(l.p)}</td>
+                  <td>{l.empenho ? <a href={urlEmpenho(l.empenho)} target="_blank" rel="noopener noreferrer" title="Abrir a nota de empenho no Portal da Transparência">{l.empenho.slice(-12)}</a> : '—'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {itens.length > 25 && <button type="button" className="emendas-mais" onClick={() => setTodos(!todos)}>{todos ? 'Mostrar menos' : `Mostrar todos (${itens.length})`}</button>}
+    </div>
+  )
+}
+
+const ExploradorApoios = ({ linhas, uf, eleicao }) => {
+  const [por, setPor] = React.useState('tipo')
+  const [aberto, setAberto] = React.useState(null)
+  const [, rotulo, chave, mostrar] = AGRUPAMENTOS.find((a) => a[0] === por)
+  const grupos = React.useMemo(() => {
+    const m = new Map()
+    for (const l of linhas) {
+      const k = chave(l)
+      const g = m.get(k) || { k, e: 0, p: 0, itens: [] }
+      g.e += l.e; g.p += l.p; g.itens.push(l)
+      m.set(k, g)
+    }
+    return [...m.values()].sort((a, b) => b.e - a.e)
+  }, [linhas, chave])
+  const votos = por === 'mun' && eleicao && eleicao.uf === uf ? votacaoPorMunicipio(eleicao) : null
+  const total = grupos.reduce((s, g) => s + g.e, 0)
+  const max = grupos.length ? grupos[0].e : 0
+  return (
+    <div className="emendas-bloco">
+      <h5>Empenhos apoiados</h5>
+      <div className="emendas-chips" role="group" aria-label="Agrupar por">
+        <span className="emendas-muted">Agrupar por:</span>
+        {AGRUPAMENTOS.map(([k, r]) => <button type="button" key={k} className={por === k ? 'sel' : ''} onClick={() => { setPor(k); setAberto(null) }}>{r}</button>)}
+      </div>
+      <ul className="apoios-grupos">
+        {grupos.map((g) => {
+          const ab = aberto === g.k
+          const ehMunicipio = por === 'mun' && !g.k.startsWith('@') && g.k.slice(g.k.lastIndexOf('|') + 1) === uf
+          const x = votos && ehMunicipio ? votos.get(chaveMunicipio(g.k.slice(0, g.k.lastIndexOf('|')))) : null
+          return (
+            <li key={g.k} className={ab ? 'aberto' : ''}>
+              <div className="apoios-grupo">
+                <button type="button" className="apoios-grupo-bt" aria-expanded={ab} onClick={() => setAberto(ab ? null : g.k)}>
+                  <span className="apoios-seta" aria-hidden="true">{ab ? '▾' : '▸'}</span>
+                </button>
+                <div className="apoios-grupo-rot" onClick={() => setAberto(ab ? null : g.k)}>
+                  {mostrar(g.k)}
+                  <div className="emendas-muted">
+                    {g.itens.length} {g.itens.length === 1 ? 'empenho' : 'empenhos'}
+                    {por !== 'fav' ? ` · ${new Set(g.itens.map((l) => l.cnpj)).size} favorecido(s)` : ''} · pago {moedaCurta(g.p)}
+                    {x ? ` · votação em ${eleicao.ano}: ${int(x[0])} votos (${pct(x[1] ? x[0] / x[1] : null)} do município)` : votos && ehMunicipio ? ` · sem votos do parlamentar em ${eleicao.ano}` : ''}
+                  </div>
+                </div>
+                <div className="apoios-grupo-val">{moedaCurta(g.e)}<span className="emendas-muted"> · {pct(total ? g.e / total : null)}</span><Barra valor={g.e} max={max} /></div>
+              </div>
+              {ab && <ItensApoio itens={g.itens} por={por} />}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="emendas-muted">Clique num grupo para ver os empenhos que o compõem. Agrupado por {rotulo.toLowerCase()}; os mesmos valores podem ser vistos por tipo de emenda, autor formal, município, finalidade ou favorecido. O município é o de aplicação do recurso registrado no empenho; quando o registro não define um município, aparece a localidade ("Nacional", estado inteiro).</p>
+    </div>
+  )
+}
+
+const AnoApoio = ({ ano, d, uf, eleicoes, resumo }) => {
   const eleicao = eleicaoDoAno(eleicoes, ano)
+  const linhas = React.useMemo(() => linhasApoio(resumo, ano), [resumo, ano])
   return (
     <div className="emendas-ano">
       <div className="emendas-cartoes">
@@ -249,11 +366,15 @@ const AnoApoio = ({ ano, d, uf, eleicoes }) => {
         <div><span><Termo t="pago">Pago</Termo></span><strong>{moeda.format(d.p)}</strong></div>
         {d.ret > 0 && <div><span><Termo t="apoioRetirado">Apoios retirados</Termo></span><strong>{d.ret}</strong></div>}
       </div>
-      <Maiores titulo="Tipo de emenda" itens={simples(d.tipo).map(([k, v]) => [TERMO_APOIO[k] ? <Termo t={TERMO_APOIO[k]}>{NOMES_TIPO_APOIO[k]}</Termo> : (NOMES_TIPO_APOIO[k] || k), v])} total={d.e} n={3} />
-      <Maiores titulo={<Termo t="autorFormal">Autor formal (comissão ou relator)</Termo>} itens={simples(d.com).map(([k, v]) => [titulo(k), v])} total={d.e} n={5} />
       <ResumoVotacao mun={d.mun} uf={uf} eleicao={eleicao} rotulo="os apoios" />
-      <Maiores titulo="Municípios" itens={municipios(d.mun, uf, eleicao)} total={d.e} />
-      <Maiores titulo={<Termo t="favorecido">Favorecidos</Termo>} itens={entidades(d.fav)} total={d.e} />
+      {linhas.length ? <ExploradorApoios linhas={linhas} uf={uf} eleicao={eleicao} /> : (
+        <>
+          <Maiores titulo="Tipo de emenda" itens={simples(d.tipo).map(([k, v]) => [TERMO_APOIO[k] ? <Termo t={TERMO_APOIO[k]}>{NOMES_TIPO_APOIO[k]}</Termo> : (NOMES_TIPO_APOIO[k] || k), v])} total={d.e} n={3} />
+          <Maiores titulo={<Termo t="autorFormal">Autor formal (comissão ou relator)</Termo>} itens={simples(d.com).map(([k, v]) => [titulo(k), v])} total={d.e} n={5} />
+          <Maiores titulo="Municípios" itens={municipios(d.mun, uf, eleicao)} total={d.e} />
+          <Maiores titulo={<Termo t="favorecido">Favorecidos</Termo>} itens={entidades(d.fav)} total={d.e} />
+        </>
+      )}
     </div>
   )
 }
@@ -336,14 +457,14 @@ const Emendas = ({ parlamentar, uf }) => {
               </button>
             ))}
           </div>
-          {anoApSel && <AnoApoio key={anoApSel} ano={anoApSel} d={dados.ap[anoApSel]} uf={uf} eleicoes={eleicoes} />}
+          {anoApSel && <AnoApoio key={anoApSel} ano={anoApSel} d={dados.ap[anoApSel]} uf={uf} eleicoes={eleicoes} resumo={dados} />}
           <p className="emendas-muted">
             <a href={urlConsultaApoiador(codAp, anosAp[anosAp.length - 1] - 1, anosAp[0])} target="_blank" rel="noopener noreferrer">Ver os apoios no Portal da Transparência</a>
           </p>
         </>
       )}
 
-      <Glossario titulo="Glossário: termos desta aba" termos={['emenda', 'rp6', 'rp7', 'rp8', 'rp9', 'autorFormal', 'apoiador', 'apoioRetirado', 'pix', 'finalidade', 'convenio', 'parceria', 'empenhado', 'pago', 'restos', 'notaEmpenho', 'regionalizacao', 'favorecido', 'entidade', 'empresa', 'bancoBrasil', 'funcao', 'mediana']} />
+      <Glossario titulo="Glossário: termos desta aba" termos={['emenda', 'rp6', 'rp7', 'rp8', 'rp9', 'autorFormal', 'apoiador', 'apoioRetirado', 'pix', 'finalidade', 'acao', 'convenio', 'parceria', 'empenhado', 'pago', 'restos', 'notaEmpenho', 'regionalizacao', 'favorecido', 'entidade', 'empresa', 'bancoBrasil', 'funcao', 'mediana']} />
 
       <details className="emendas-notas">
         <summary>Como estes números são montados</summary>
