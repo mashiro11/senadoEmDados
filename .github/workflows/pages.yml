@@ -55,6 +55,10 @@ jobs:
           restore-keys: brutos-
 
       - name: Gerar os dados do Senado
+        env:
+          # Chave da API do Portal da Transparência (opcional): documentos das emendas pagas a empresas.
+          # Settings → Secrets and variables → Actions → New repository secret: PORTAL_TRANSPARENCIA_CHAVE
+          PORTAL_TRANSPARENCIA_CHAVE: ${{ secrets.PORTAL_TRANSPARENCIA_CHAVE }}
         run: |
           node scripts/dados/gerar.mjs --saida public/dados --brutos .brutos \
             ${{ inputs.atualizar_tudo && '--atualizar-tudo' || '' }}
